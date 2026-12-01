@@ -44,13 +44,46 @@ Deno.serve(async (req) => {
     if (projectError || !project) return json({ error: "Proyek tidak ditemukan atau bukan milik akun Anda." }, 404);
     if (project.status !== "completed") return json({ error: "Thumbnail hanya bisa dibuat untuk video yang sudah selesai dirender." }, 409);
 
+    const titleResponse = await fetch("https://api.openai.com/v1/chat/completions", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${openAiKey}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: "gpt-4.1-mini",
+        temperature: 0.7,
+        max_tokens: 60,
+        messages: [
+          {
+            role: "system",
+            content: "Anda adalah editor judul thumbnail YouTube Shorts berbahasa Indonesia. Buat satu headline sangat singkat, menarik, alami, dan memancing rasa ingin tahu berdasarkan inti kutipan. Jangan menyalin kutipan atau memakai kalimat yang sama. Maksimal 3-6 kata. Jangan pakai tanda kutip, emoji, hashtag, atau penjelasan. Keluarkan hanya headline."
+          },
+          {
+            role: "user",
+            content: "Kategori: " + project.category + "\\nKutipan video: " + project.quote_text
+          }
+        ],
+      }),
+    });
+    const titleResult = await titleResponse.json();
+    if (!titleResponse.ok) {
+      const message = titleResult?.error?.message || "AI gagal menyusun judul thumbnail.";
+      return json({ error: message }, titleResponse.status >= 400 && titleResponse.status < 600 ? titleResponse.status : 502);
+    }
+    const headline = String(titleResult?.choices?.[0]?.message?.content || "")
+      .replace(/^["'“”‘’]+|["'“”‘’]+$/g, "")
+      .replace(/\\s+/g, " ")
+      .trim()
+      .split("\\n")[0]
+      .slice(0, 90);
+    if (!headline) return json({ error: "AI tidak menghasilkan judul thumbnail." }, 502);
+
     const prompt = [
-      "Create a premium, high-click-through YouTube thumbnail for an Indonesian inspirational quote video.",
-      "Landscape 16:9 composition, designed for small-screen readability, cinematic photorealistic background, dramatic lighting, rich contrast, polished professional creator-channel design.",
-      "Use Indonesian typography and reproduce this exact quote as the dominant large headline, with correct spelling and line breaks: " + JSON.stringify(project.quote_text),
-      "Add a small elegant channel signature reading KUBANGKATA. Keep all important text within safe margins. No extra words, no watermark, no mockup, no border.",
+      "Create a premium vertical YouTube Shorts thumbnail for an Indonesian inspirational quote video.",
+      "Exact portrait 9:16 composition, 1152x2048 pixels. Cinematic photorealistic background, dramatic lighting, rich contrast, polished professional creator-channel design.",
+      "Display ONLY this exact Indonesian headline as the dominant large typography, with correct spelling: " + JSON.stringify(headline),
+      "The headline is a short editorial title inspired by the quote, NOT the quote itself. Never display the original quote, any excerpt from it, or additional text.",
+      "Add a small elegant channel signature reading KUBANGKATA. Keep headline and logo within generous safe margins. No extra words, no watermark, no mockup, no border.",
       "Category mood: " + project.category + ". Make the background visually relevant to the meaning of the quote."
-    ].join("\n");
+    ].join("\\n");
 
     const imageResponse = await fetch("https://api.openai.com/v1/images/generations", {
       method: "POST",
@@ -58,7 +91,7 @@ Deno.serve(async (req) => {
       body: JSON.stringify({
         model: "gpt-image-2",
         prompt,
-        size: "1536x1024",
+        size: "1152x2048",
         quality: "medium",
         output_format: "png",
       }),

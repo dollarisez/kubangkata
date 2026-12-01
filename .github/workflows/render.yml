@@ -6,10 +6,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: kubangkata-render-queue
-  cancel-in-progress: false
-
 jobs:
   render:
     name: Render one queued video

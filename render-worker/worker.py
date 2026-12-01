@@ -145,7 +145,7 @@ def make_typewriter_sequence(text, speed_ms, duration, folder):
     return list_path
 
 
-def render_video(project, music_asset, background_asset, music_path, background_path, output_path, workdir):
+def render_video(project, music_asset, background_asset, music_path, background_path, output_path, workdir, job_id):
     duration = probe_duration(music_path)
     clip_duration = probe_duration(background_path)
     if not 40 <= duration <= 60:
@@ -165,7 +165,7 @@ def render_video(project, music_asset, background_asset, music_path, background_
     segments = max(1, math.ceil(max(0, duration - clip_duration) / step) + 1)
     overlay_list = make_typewriter_sequence(quote, speed, duration, workdir)
 
-    command = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y"]
+    command = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-nostats", "-progress", "pipe:1", "-y"]
     for _ in range(segments):
         command += ["-i", background_path]
     music_index = segments
@@ -203,7 +203,23 @@ def render_video(project, music_asset, background_asset, music_path, background_
         "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart",
         output_path,
     ]
-    subprocess.run(command, check=True, timeout=1800)
+    process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1)
+    last_progress_update = 0.0
+    for line in process.stdout:
+        if line.startswith("out_time_ms="):
+            try:
+                rendered_seconds = int(line.split("=", 1)[1].strip()) / 1_000_000
+                progress = 15 + min(75, int(rendered_seconds / duration * 75))
+                now = time.time()
+                if now - last_progress_update >= 2:
+                    db_patch("render_jobs", {"id": job_id}, {"progress": progress})
+                    last_progress_update = now
+            except (ValueError, ZeroDivisionError):
+                pass
+    stderr = process.stderr.read()
+    return_code = process.wait(timeout=1800)
+    if return_code != 0:
+        raise RuntimeError(f"FFmpeg gagal (kode {return_code}): {stderr[-2500:]}")
     return duration
 
 
@@ -228,7 +244,7 @@ def process_job(job):
         db_patch("render_jobs", {"id": job_id}, {"progress": 8})
         storage_download(video_asset["storage_bucket"], video_asset["storage_path"], background_path)
         db_patch("render_jobs", {"id": job_id}, {"progress": 15})
-        duration = render_video(project, music_asset, video_asset, music_path, background_path, output_path, folder)
+        duration = render_video(project, music_asset, video_asset, music_path, background_path, output_path, folder, job_id)
         db_patch("render_jobs", {"id": job_id}, {"progress": 90})
         output_object = f"{job['user_id']}/{project_id}.mp4"
         storage_upload("rendered-videos", output_object, output_path)

@@ -63,16 +63,79 @@ def storage_download(bucket, object_path, destination):
 
 
 def storage_upload(bucket, object_path, source):
-    encoded = quote(object_path, safe="/")
-    with open(source, "rb") as file_obj:
-        response = HTTP.post(
-            f"{SUPABASE_URL}/storage/v1/object/{bucket}/{encoded}",
-            headers={**HEADERS, "Content-Type": "video/mp4", "x-upsert": "false"},
-            data=file_obj,
-            timeout=900,
+    """Upload large rendered files to Supabase Storage using TUS resumable chunks."""
+    import base64
+    from urllib.parse import urljoin, urlparse
+
+    project_host = urlparse(SUPABASE_URL).hostname
+    project_ref = project_host.split(".")[0]
+    endpoint = f"https://{project_ref}.storage.supabase.co/storage/v1/upload/resumable"
+    file_size = os.path.getsize(source)
+
+    def metadata_value(value):
+        return base64.b64encode(value.encode("utf-8")).decode("ascii")
+
+    metadata = ",".join([
+        f"bucketName {metadata_value(bucket)}",
+        f"objectName {metadata_value(object_path)}",
+        f"contentType {metadata_value('video/mp4')}",
+        f"cacheControl {metadata_value('3600')}",
+    ])
+    tus_headers = {
+        **HEADERS,
+        "Tus-Resumable": "1.0.0",
+        "Upload-Length": str(file_size),
+        "Upload-Metadata": metadata,
+        "x-upsert": "true",
+    }
+    response = HTTP.post(endpoint, headers=tus_headers, timeout=120)
+    if response.status_code not in (201,):
+        raise RuntimeError(
+            f"Gagal memulai TUS upload: {response.status_code} {response.text[:1000]}"
         )
-    if not response.ok:
-        raise RuntimeError(f"Gagal mengunggah hasil render: {response.status_code} {response.text[:1000]}")
+
+    upload_url = urljoin(endpoint, response.headers.get("Location", ""))
+    if not response.headers.get("Location"):
+        raise RuntimeError("Supabase TUS tidak mengembalikan URL upload.")
+
+    chunk_size = 6 * 1024 * 1024
+    offset = 0
+    with open(source, "rb") as file_obj:
+        while offset < file_size:
+            chunk = file_obj.read(min(chunk_size, file_size - offset))
+            if not chunk:
+                break
+            headers = {
+                **HEADERS,
+                "Tus-Resumable": "1.0.0",
+                "Upload-Offset": str(offset),
+                "Content-Type": "application/offset+octet-stream",
+            }
+            response = HTTP.patch(
+                upload_url,
+                headers=headers,
+                data=chunk,
+                timeout=300,
+            )
+            if response.status_code != 204:
+                raise RuntimeError(
+                    f"Gagal mengunggah potongan MP4 pada byte {offset}: "
+                    f"{response.status_code} {response.text[:1000]}"
+                )
+            try:
+                offset = int(response.headers.get("Upload-Offset", offset + len(chunk)))
+            except (TypeError, ValueError):
+                offset += len(chunk)
+
+    if offset != file_size:
+        raise RuntimeError(
+            f"Upload MP4 belum lengkap: {offset} dari {file_size} byte."
+        )
+    print(
+        f"[UPLOAD] TUS selesai: {object_path} "
+        f"({file_size / (1024 * 1024):.1f} MB)",
+        flush=True,
+    )
 
 
 def probe_duration(path):

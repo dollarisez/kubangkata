@@ -381,7 +381,7 @@ function App() {
 
           <div className="workspace-grid">
             <section className="editor-column">
-              <div className="panel">
+              <div className="panel" id="quote-editor">
                 <div className="panel-heading"><div className="step-number">01</div><div><h2>Kata-kata bijak</h2><p>Satu video berisi satu kutipan.</p></div><span className="panel-tag">WAJIB</span></div>
                 <label className="field-label">KATEGORI KONTEN</label>
                 <div className="category-tabs">{CATEGORIES.map(item => <button key={item} className={category === item ? 'selected' : ''} onClick={() => setCategory(item)}>{item}</button>)}</div>
@@ -396,7 +396,7 @@ function App() {
                 {!session ? <div className="quotes-empty">Masuk ke akun untuk melihat koleksi kata pribadi.</div> : quotesLoading ? <div className="quotes-empty">Memuat koleksi kata…</div> : savedQuotes.length === 0 ? <div className="quotes-empty">Belum ada kata tersimpan. Simpan kutipan pertama Anda di atas.</div> : <div className="saved-quotes-list">{savedQuotes.map(item => <button className="saved-quote-item" key={item.id} onClick={() => { setQuote(item.content); setCategory(item.category); setNotice('Kutipan dimuat ke editor.'); }}><span className="saved-quote-category">{item.category}</span><span className="saved-quote-content">{item.content}</span><span className="saved-quote-date">{new Date(item.created_at).toLocaleDateString('id-ID')}</span></button>)}</div>}
               </div>
 
-              <div className="panel">
+              <div className="panel" id="media-upload">
                 <div className="panel-heading"><div className="step-number">02</div><div><h2>Media & musik</h2><p>Unggah aset yang akan dirangkai.</p></div><span className="panel-tag">MP3 + MP4</span></div>
                 <div className="upload-grid">
                   <div className="upload-block">
@@ -441,7 +441,7 @@ function App() {
                 </div>}
               </div>
 
-              <div className="panel">
+              <div className="panel" id="text-settings">
                 <div className="panel-heading"><div className="step-number">03</div><div><h2>Gaya tulisan</h2><p>Atur karakter teks yang tampil di video.</p></div></div>
                 <div className="style-preview"><div className="style-preview-icon"><Type size={19}/></div><div><strong>Mesin ketik · Typewriter</strong><span>Huruf muncul satu per satu, lalu tetap tampil sampai musik selesai.</span></div><span className="active-pill">AKTIF</span></div>
                 <div className="range-row"><label htmlFor="speed">Kecepatan mengetik</label><span>{typingSpeed} ms / huruf</span></div>

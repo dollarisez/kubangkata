@@ -232,13 +232,13 @@ def make_typewriter_sequence(text, speed_ms, duration, folder):
             draw_channel_logo(painter)
             image_path = folder / f"stage_{count:04d}.png"
             image.save(image_path, optimize=True)
-            listing.write(f"file '{image_path.as_posix()}\\n")
+            listing.write(f"file '{image_path.as_posix()}'\n")
             if count < chars_per_stage:
-                listing.write(f"duration {stage_duration:.6f}\\n")
+                listing.write(f"duration {stage_duration:.6f}\n")
         final_path = folder / f"stage_{chars_per_stage:04d}.png"
         hold = max(0.1, duration - typing_duration)
-        listing.write(f"file '{final_path.as_posix()}\\n")
-        listing.write(f"duration {hold:.6f}\\n")
+        listing.write(f"file '{final_path.as_posix()}'\n")
+        listing.write(f"duration {hold:.6f}\n")
         listing.write(f"file '{final_path.as_posix()}\\n")
     return list_path
 

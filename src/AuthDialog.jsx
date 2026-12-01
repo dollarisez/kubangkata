@@ -16,7 +16,7 @@ export default function AuthDialog({ onClose, onSuccess }) {
     try {
       if (!supabase) throw new Error('Koneksi Supabase belum dikonfigurasi.');
       if (mode === 'signup') {
-        const { data, error: authError } = await supabase.auth.signUp({ email: email.trim(), password });
+        const { data, error: authError } = await supabase.auth.signUp({ email: email.trim(), password, options: { emailRedirectTo: window.location.origin } });
         if (authError) throw authError;
         if (data.session) onSuccess(data.session);
         else setMessage('Pendaftaran berhasil. Periksa email Anda untuk mengonfirmasi akun sebelum masuk.');

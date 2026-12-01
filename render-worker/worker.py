@@ -239,7 +239,7 @@ def make_typewriter_sequence(text, speed_ms, duration, folder):
         hold = max(0.1, duration - typing_duration)
         listing.write(f"file '{final_path.as_posix()}'\n")
         listing.write(f"duration {hold:.6f}\n")
-        listing.write(f"file '{final_path.as_posix()}\\n")
+        listing.write(f"file '{final_path.as_posix()}'\n")
     return list_path
 
 

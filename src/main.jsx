@@ -12,6 +12,13 @@ import AuthDialog from './AuthDialog.jsx';
 const CATEGORIES = ['Kehidupan', 'Renungan', 'Motivasi'];
 const SAMPLE_QUOTE = 'Jangan terlalu sibuk mengejar dunia, sampai lupa kalau cicilan juga mengejar kita.';
 
+function readEditorPreference(key, fallback) {
+  try {
+    const value = window.localStorage.getItem(`kubangkata:${key}`);
+    return value === null ? fallback : value;
+  } catch { return fallback; }
+}
+
 function formatTime(seconds) {
   if (!Number.isFinite(seconds)) return '—';
   const m = Math.floor(seconds / 60);
@@ -39,10 +46,10 @@ function App() {
   const [renderDownloadUrl, setRenderDownloadUrl] = useState('');
   const [category, setCategory] = useState('Kehidupan');
   const [quote, setQuote] = useState(SAMPLE_QUOTE);
-  const [typingSpeed, setTypingSpeed] = useState(55);
-  const [textSize, setTextSize] = useState(72);
-  const [textColor, setTextColor] = useState('cyan');
-  const [textPosition, setTextPosition] = useState('center');
+  const [typingSpeed, setTypingSpeed] = useState(() => Math.max(25, Math.min(100, Number(readEditorPreference('typingSpeed', 55)) || 55)));
+  const [textSize, setTextSize] = useState(() => Math.max(42, Math.min(96, Number(readEditorPreference('textSize', 72)) || 72)));
+  const [textColor, setTextColor] = useState(() => ['cyan','white','gold'].includes(readEditorPreference('textColor','cyan')) ? readEditorPreference('textColor','cyan') : 'cyan');
+  const [textPosition, setTextPosition] = useState(() => ['upper','center','lower'].includes(readEditorPreference('textPosition','center')) ? readEditorPreference('textPosition','center') : 'center');
   const [videoFile, setVideoFile] = useState(null);
   const [audioFile, setAudioFile] = useState(null);
   const [videoUrl, setVideoUrl] = useState('');
@@ -58,6 +65,17 @@ function App() {
   const audioRef = useRef(null);
   const videoInputRef = useRef(null);
   const audioInputRef = useRef(null);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('kubangkata:typingSpeed', String(typingSpeed));
+      window.localStorage.setItem('kubangkata:textSize', String(textSize));
+      window.localStorage.setItem('kubangkata:textColor', textColor);
+      window.localStorage.setItem('kubangkata:textPosition', textPosition);
+    } catch {
+      // Editor preferences remain usable even when browser storage is unavailable.
+    }
+  }, [typingSpeed, textSize, textColor, textPosition]);
 
   useEffect(() => {
     if (!supabase) return;

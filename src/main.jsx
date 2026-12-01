@@ -541,22 +541,32 @@ function App() {
               : historyLoading ? <div className="quotes-empty">Memuat hasil video…</div>
               : historyError ? <div className="quotes-empty">{historyError}</div>
               : renderHistory.length === 0 ? <div className="quotes-empty">Belum ada video yang selesai dibuat.</div>
-              : <div className="render-history-list">{renderHistory.map(item => <div className="render-history-item" key={item.id}>
-                  <div className="render-history-copy">
-                    <span className="saved-quote-category">{item.category || 'Video Shorts'} · {String(item.status || '').toUpperCase()}</span>
-                    <strong>{item.quote_text || 'Video tanpa judul'}</strong>
-                    <span>{new Date(item.created_at).toLocaleString('id-ID')} {item.output_duration_seconds ? '· ' + formatTime(Number(item.output_duration_seconds)) : ''}</span>
-                    {item.render_error && <span className="render-error-text">{item.render_error}</span>}
-                    {item.linkError && <span className="render-error-text">Tautan video gagal dibuat: {item.linkError}</span>}
-                    {item.thumbnailUrl && <a className="thumbnail-preview-link" href={item.thumbnailUrl} target="_blank" rel="noreferrer"><img className="thumbnail-preview" src={item.thumbnailUrl} alt="Thumbnail Shorts"/></a>}
+              : <div className="render-history-grid">{renderHistory.map(item => <article className="video-result-card" key={item.id}>
+                  <a className="video-result-cover" href={item.signedUrl || undefined} target={item.signedUrl ? "_blank" : undefined} rel="noreferrer" aria-label="Tonton video">
+                    {item.thumbnailUrl
+                      ? <img src={item.thumbnailUrl} alt="Thumbnail video Shorts"/>
+                      : item.signedUrl
+                        ? <video src={item.signedUrl} muted playsInline preload="metadata"/>
+                        : <div className="video-result-placeholder"><Film size={25}/><span>KUBANGKATA</span></div>}
+                    <span className={`video-result-status ${item.status === 'completed' ? 'is-completed' : ''}`}>{item.status === 'completed' ? 'SELESAI' : String(item.status || 'UNKNOWN').toUpperCase()}</span>
+                    {item.signedUrl && <span className="video-result-play"><Play size={18} fill="currentColor"/></span>}
+                  </a>
+                  <div className="video-result-info">
+                    <strong title={item.quote_text || 'Video tanpa judul'}>{item.quote_text || 'Video tanpa judul'}</strong>
+                    <span>{item.output_duration_seconds ? formatTime(Number(item.output_duration_seconds)) : '—'} · {new Date(item.created_at).toLocaleDateString('id-ID')}</span>
+                    {(item.render_error || item.linkError) && <span className="video-result-error">{item.render_error || item.linkError}</span>}
+                    <details className="video-result-menu">
+                      <summary aria-label="Menu video">⋮</summary>
+                      <div className="video-result-menu-pop">
+                        {item.signedUrl && <><a href={item.signedUrl} target="_blank" rel="noreferrer"><Play size={13}/> Tonton Video</a><a href={item.signedUrl} download="kubangkata-short.mp4"><Download size={13}/> Download MP4</a></>}
+                        {item.thumbnailDownloadUrl && <a href={item.thumbnailDownloadUrl}><Download size={13}/> Download Thumbnail</a>}
+                        {item.status === 'completed' && <button onClick={() => generateThumbnail(item)} disabled={thumbnailBusy === item.id}><Sparkles size={13}/>{thumbnailBusy === item.id ? 'Membuat…' : item.thumbnailUrl ? 'Buat ulang Thumbnail' : 'Buat Thumbnail Shorts'}</button>}
+                        {item.status !== 'completed' && <span className="video-result-menu-status">{String(item.status || 'UNKNOWN').toUpperCase()}</span>}
+                        {item.status === 'completed' && !item.signedUrl && <span className="video-result-menu-status">Tautan video belum tersedia</span>}
+                      </div>
+                    </details>
                   </div>
-                  <div className="render-history-actions">
-                    {item.signedUrl && <><a className="render-download-button" href={item.signedUrl} target="_blank" rel="noreferrer"><Play size={14}/> Tonton video</a><a className="render-download-button" href={item.signedUrl} download="kubangkata-short.mp4"><Download size={14}/> Download MP4</a></>}
-                    {item.thumbnailDownloadUrl && <a className="render-download-button" href={item.thumbnailDownloadUrl}><Download size={14}/> Download Thumbnail</a>}
-                    {item.status === 'completed' && <button className="thumbnail-generate-button" onClick={() => generateThumbnail(item)} disabled={thumbnailBusy === item.id}><Sparkles size={14}/>{thumbnailBusy === item.id ? 'Membuat…' : item.thumbnailUrl ? 'Buat ulang thumbnail' : 'Buat Thumbnail Shorts'}</button>}
-                    {item.status !== 'completed' && <span className="queue-pill">{String(item.status || 'UNKNOWN').toUpperCase()}</span>}
-                  </div>
-                </div>)}</div>}
+                </article>)}</div>}
           </section>}
           {authNotice && <div className="inline-notice">{authNotice}</div>}
           <footer className="footer"><span>© 2026 KUBANGKATA STUDIO</span><span>CREATE SOMETHING MEANINGFUL.</span></footer>

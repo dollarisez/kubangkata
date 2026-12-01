@@ -155,6 +155,8 @@ def render_video(project, music_asset, background_asset, music_path, background_
     quote = project["quote_text"].strip()
     if not quote:
         raise RuntimeError("Teks kutipan kosong.")
+    # Ensure the complete quote is revealed before the music ends.
+    speed = min(speed, max(18, int(duration * 1000 / len(quote))))
 
     crossfade = min(CROSSFADE_SECONDS, clip_duration / 5)
     step = clip_duration - crossfade

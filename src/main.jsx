@@ -37,6 +37,8 @@ function App() {
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyError, setHistoryError] = useState('');
   const [historyRefresh, setHistoryRefresh] = useState(0);
+  const [thumbnailBusy, setThumbnailBusy] = useState('');
+  const [thumbnailNotice, setThumbnailNotice] = useState('');
   const [quoteSaving, setQuoteSaving] = useState(false);
   const [renderSubmitting, setRenderSubmitting] = useState(false);
   const [renderSubmission, setRenderSubmission] = useState(null);
@@ -169,7 +171,7 @@ function App() {
       setHistoryLoading(true);
       setHistoryError('');
       const { data, error } = await supabase.from('video_projects')
-        .select('id, category, quote_text, status, output_bucket, output_path, output_duration_seconds, created_at, render_error')
+        .select('id, category, quote_text, status, output_bucket, output_path, output_duration_seconds, created_at, render_error, thumbnail_path')
         .eq('user_id', session.user.id)
         .order('created_at', { ascending: false })
         .limit(20);
@@ -181,10 +183,11 @@ function App() {
         return;
       }
       const projects = await Promise.all((data || []).map(async project => {
-        if (project.status !== 'completed' || !project.output_bucket || !project.output_path) return { ...project, signedUrl: '' };
+        if (project.status !== 'completed' || !project.output_bucket || !project.output_path) return { ...project, signedUrl: '', thumbnailUrl: '' };
         const { data: signed, error: signedError } = await supabase.storage
           .from(project.output_bucket).createSignedUrl(project.output_path, 60 * 60);
-        return { ...project, signedUrl: signedError ? '' : signed?.signedUrl || '', linkError: signedError?.message || '' };
+        const { data: thumb } = project.thumbnail_path ? await supabase.storage.from('youtube-thumbnails').createSignedUrl(project.thumbnail_path, 60 * 60) : { data: null };
+        return { ...project, signedUrl: signedError ? '' : signed?.signedUrl || '', thumbnailUrl: thumb?.signedUrl || '', linkError: signedError?.message || '' };
       }));
       if (active) {
         setRenderHistory(projects);
@@ -194,6 +197,20 @@ function App() {
     loadRenderHistory();
     return () => { active = false; };
   }, [session?.user?.id, renderSubmission?.projectId, historyRefresh]);
+
+  const generateThumbnail = async (project) => {
+    if (!session?.user?.id) { setAuthOpen(true); return; }
+    setThumbnailBusy(project.id); setThumbnailNotice('');
+    try {
+      const { data, error } = await supabase.functions.invoke('generate-thumbnail', { body: { project_id: project.id } });
+      if (error) throw new Error(error.message || 'Gagal memanggil generator thumbnail.');
+      if (!data?.thumbnail_path) throw new Error(data?.error || 'Generator tidak mengembalikan file thumbnail.');
+      setThumbnailNotice('Thumbnail YouTube berhasil dibuat.');
+      setHistoryRefresh(value => value + 1);
+    } catch (error) {
+      setThumbnailNotice('Gagal membuat thumbnail: ' + (error.message || 'Kesalahan tidak diketahui.'));
+    } finally { setThumbnailBusy(''); }
+  };
 
   const quoteWords = useMemo(() => quote.trim().length, [quote]);
   const audioValid = audioDuration !== null && audioDuration >= 40 && audioDuration <= 60;
@@ -407,6 +424,7 @@ function App() {
                 'Hasil Video': 'render-output',
                 'Pengaturan': 'text-settings'
               };
+              if (label === 'Hasil Video') return;
               const target = document.getElementById(targets[label]);
               if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
             }}>
@@ -438,13 +456,13 @@ function App() {
             <button className="button-quiet" onClick={resetProject}><Plus size={16}/> Proyek baru</button>
           </section>
 
-          <div className="stats-row">
+          <div className={`stats-row ${activeNav === "Hasil Video" ? "history-mode-hidden" : ""}`}>
             <div className="stat-card"><div className="stat-icon purple"><Clapperboard size={17}/></div><div><span>FORMAT OUTPUT</span><strong>Shorts 9:16</strong></div></div>
             <div className="stat-card"><div className="stat-icon blue"><Clock3 size={17}/></div><div><span>DURASI MUSIK</span><strong>40–60 detik</strong></div></div>
             <div className="stat-card"><div className="stat-icon amber"><AudioLines size={17}/></div><div><span>EFEK TULISAN</span><strong>Typewriter</strong></div></div>
           </div>
 
-          <div className="workspace-grid">
+          <div className={`workspace-grid ${activeNav === "Hasil Video" ? "history-mode-hidden" : ""}`}>
             <section className="editor-column">
               <div className="panel" id="quote-editor">
                 <div className="panel-heading"><div className="step-number">01</div><div><h2>Kata-kata bijak</h2><p>Satu video berisi satu kutipan.</p></div><span className="panel-tag">WAJIB</span></div>
@@ -583,6 +601,33 @@ function App() {
               <div className="output-card"><div className="output-heading"><Sparkles size={16}/><strong>Spesifikasi output</strong></div><div className="output-line"><span>Resolusi</span><b>1080 × 1920</b></div><div className="output-line"><span>Format</span><b>MP4 · H.264</b></div><div className="output-line"><span>Frame rate</span><b>30 FPS</b></div><div className="output-line"><span>Durasi</span><b>{audioDuration ? formatTime(audioDuration) : 'Mengikuti MP3'}</b></div><div className="output-line"><span>Loop video</span><b>Seamless adaptif</b></div><div className="output-line"><span>Audio</span><b>Track kontinu</b></div><div className="output-foot"><Gauge size={14}/> Mesin render akan memvalidasi kualitas loop sebelum ekspor.</div></div>
             </aside>
           </div>
+          {activeNav === 'Hasil Video' && <section className="panel standalone-history" id="render-output">
+            <div className="panel-heading">
+              <div className="step-number"><Film size={16}/></div>
+              <div><h2>Video hasil saya</h2><p>Semua video yang selesai dibuat dan thumbnail YouTube Anda.</p></div>
+              <button className="history-refresh-button" onClick={() => setHistoryRefresh(value => value + 1)}>Muat ulang</button>
+            </div>
+            {thumbnailNotice && <div className="inline-notice thumbnail-notice">{thumbnailNotice}</div>}
+            {!session ? <div className="quotes-empty">Masuk ke akun untuk melihat hasil video Anda.</div>
+              : historyLoading ? <div className="quotes-empty">Memuat hasil video…</div>
+              : historyError ? <div className="quotes-empty">{historyError}</div>
+              : renderHistory.length === 0 ? <div className="quotes-empty">Belum ada video yang selesai dibuat.</div>
+              : <div className="render-history-list">{renderHistory.map(item => <div className="render-history-item" key={item.id}>
+                  <div className="render-history-copy">
+                    <span className="saved-quote-category">{item.category || 'Video Shorts'} · {String(item.status || '').toUpperCase()}</span>
+                    <strong>{item.quote_text || 'Video tanpa judul'}</strong>
+                    <span>{new Date(item.created_at).toLocaleString('id-ID')} {item.output_duration_seconds ? '· ' + formatTime(Number(item.output_duration_seconds)) : ''}</span>
+                    {item.render_error && <span className="render-error-text">{item.render_error}</span>}
+                    {item.linkError && <span className="render-error-text">Tautan video gagal dibuat: {item.linkError}</span>}
+                    {item.thumbnailUrl && <a className="thumbnail-preview-link" href={item.thumbnailUrl} target="_blank" rel="noreferrer"><img className="thumbnail-preview" src={item.thumbnailUrl} alt="Thumbnail YouTube"/></a>}
+                  </div>
+                  <div className="render-history-actions">
+                    {item.signedUrl && <><a className="render-download-button" href={item.signedUrl} target="_blank" rel="noreferrer"><Play size={14}/> Tonton video</a><a className="render-download-button" href={item.signedUrl} download="kubangkata-short.mp4"><Download size={14}/> Download MP4</a></>}
+                    {item.status === 'completed' && <button className="thumbnail-generate-button" onClick={() => generateThumbnail(item)} disabled={thumbnailBusy === item.id}><Sparkles size={14}/>{thumbnailBusy === item.id ? 'Membuat…' : item.thumbnailUrl ? 'Buat ulang thumbnail' : 'Buat Thumbnail YouTube'}</button>}
+                    {item.status !== 'completed' && <span className="queue-pill">{String(item.status || 'UNKNOWN').toUpperCase()}</span>}
+                  </div>
+                </div>)}</div>}
+          </section>}
           {authNotice && <div className="inline-notice">{authNotice}</div>}
           <footer className="footer"><span>© 2026 KUBANGKATA STUDIO</span><span>CREATE SOMETHING MEANINGFUL.</span></footer>
         </div>

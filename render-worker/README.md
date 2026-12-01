@@ -19,7 +19,7 @@ Use a container service that supports persistent background workers (for example
 3. Select Docker deployment / worker process (not a public web service).
 4. Add these environment variables:
    - `SUPABASE_URL`: `https://apboubcxbzlymjqswrot.supabase.co`
-   - `SUPABASE_SERVICE_ROLE_KEY`: the server-side **service_role** key from Supabase Project Settings → API Keys → Legacy API Keys. If using the new API keys, use the server-side **secret** key. Never put this value in Vite, Cloudflare Pages, GitHub source, or any browser variable.
+   - `SUPABASE_SECRET_KEY`: the server-side **Secret key** from Supabase Project Settings → API Keys → Secret keys (recommended). Alternatively, set `SUPABASE_SERVICE_ROLE_KEY` to the legacy **service_role** key during migration. Never put this value in Vite, Cloudflare Pages, GitHub source, or any browser variable.
    - `POLL_SECONDS`: `5` (optional)
 5. Deploy and check logs for: `[KUBANGKATA] FFmpeg worker started`.
 
@@ -38,7 +38,7 @@ cd render-worker
 docker build -t kubangkata-render-worker .
 docker run --rm \
   -e SUPABASE_URL=https://apboubcxbzlymjqswrot.supabase.co \
-  -e SUPABASE_SERVICE_ROLE_KEY=YOUR_SERVER_SIDE_SECRET \
+  -e SUPABASE_SECRET_KEY=YOUR_SERVER_SIDE_SECRET \
   kubangkata-render-worker
 ```
 

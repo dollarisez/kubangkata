@@ -29,3 +29,17 @@
 .auth-message.error{background:#e0786815;border:1px solid #e0786838;color:#f0a69c}
 .auth-message.success{background:#58c99a15;border:1px solid #58c99a38;color:#8bd8b5}
 @media(max-width:560px){.account-email{display:none}.auth-dialog{padding:25px 20px}.auth-dialog h2{font-size:19px}}
+
+/* Saved quotes collection */
+.quote-save-row{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:13px;padding-top:12px;border-top:1px solid var(--line)}
+.quote-save-row>span{font-size:9px;color:#8591a8}
+.quote-save-button{padding:9px 13px;white-space:nowrap}
+.quote-save-button:disabled{opacity:.6;cursor:wait}
+.quotes-empty{padding:16px;border:1px dashed #34415a;border-radius:8px;text-align:center;color:#8290a7;font-size:10px;line-height:1.6}
+.saved-quotes-list{display:grid;gap:8px;max-height:310px;overflow:auto}
+.saved-quote-item{display:grid;gap:6px;text-align:left;padding:11px 12px;border:1px solid var(--line);background:#0d1627;border-radius:8px}
+.saved-quote-item:hover{border-color:#9275ff88;background:#171c32}
+.saved-quote-category{font-size:8px;letter-spacing:1px;color:#ad9bff;text-transform:uppercase}
+.saved-quote-content{font-size:10px;line-height:1.6;color:#e2e7f1}
+.saved-quote-date{font-size:8px;color:#738098}
+@media(max-width:560px){.quote-save-row{align-items:flex-start;flex-direction:column}.quote-save-button{width:100%;justify-content:center}}

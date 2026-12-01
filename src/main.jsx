@@ -399,7 +399,6 @@ function App() {
     { label: 'Koleksi Kata', icon: Type },
     { label: 'Musik', icon: Music2 },
     { label: 'Video Latar', icon: Film },
-    { label: 'Video Hasil', icon: FolderOpen },
     { label: 'Pengaturan', icon: Settings2 },
   ];
 
@@ -421,10 +420,8 @@ function App() {
                 'Koleksi Kata': 'quote-collection',
                 'Musik': 'media-upload',
                 'Video Latar': 'media-upload',
-                'Hasil Video': 'render-output',
                 'Pengaturan': 'text-settings'
               };
-              if (label === 'Video Hasil') return;
               const target = document.getElementById(targets[label]);
               if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
             }}>
@@ -452,8 +449,8 @@ function App() {
 
         <div className="page-content" id="page-top">
           <section className="page-heading">
-            <div><div className="eyebrow"><span className="eyebrow-line"/> VIDEO WORKSHOP</div><h1>{activeNav === "Video Hasil" ? <>Video <em>hasil.</em></> : <>Buat video <em>bermakna.</em></>}</h1><p>{activeNav === "Video Hasil" ? "Semua video Shorts yang sudah selesai dibuat, tersimpan dan bisa diunduh di sini." : "Ubah satu kata-kata bijak menjadi YouTube Shorts dengan sentuhan sinematik."}</p></div>
-            {activeNav === "Video Hasil" ? <button className="button-quiet" onClick={() => setActiveNav("Buat Video")}><Plus size={16}/> Buat Video</button> : <button className="button-quiet" onClick={resetProject}><Plus size={16}/> Proyek baru</button>}
+            <div><div className="eyebrow"><span className="eyebrow-line"/> VIDEO WORKSHOP</div><h1>Buat video <em>bermakna.</em></h1><p>Ubah satu kata-kata bijak menjadi YouTube Shorts dengan sentuhan sinematik.</p></div>
+            <button className="button-quiet" onClick={resetProject}><Plus size={16}/> Proyek baru</button>
           </section>
 
           <div className={`stats-row ${activeNav === "Video Hasil" ? "history-mode-hidden" : ""}`}>
@@ -575,7 +572,7 @@ function App() {
               <div className="output-card"><div className="output-heading"><Sparkles size={16}/><strong>Spesifikasi output</strong></div><div className="output-line"><span>Resolusi</span><b>1080 × 1920</b></div><div className="output-line"><span>Format</span><b>MP4 · H.264</b></div><div className="output-line"><span>Frame rate</span><b>30 FPS</b></div><div className="output-line"><span>Durasi</span><b>{audioDuration ? formatTime(audioDuration) : 'Mengikuti MP3'}</b></div><div className="output-line"><span>Loop video</span><b>Seamless adaptif</b></div><div className="output-line"><span>Audio</span><b>Track kontinu</b></div><div className="output-foot"><Gauge size={14}/> Mesin render akan memvalidasi kualitas loop sebelum ekspor.</div></div>
             </aside>
           </div>
-          {activeNav === 'Video Hasil' && <section className="panel standalone-history" id="render-output">
+          <section className="panel standalone-history" id="render-output">
             <div className="panel-heading">
               <div className="step-number"><Film size={16}/></div>
               <div><h2>Video hasil saya</h2><p>Semua video yang selesai dibuat dan thumbnail YouTube Anda.</p></div>
@@ -601,7 +598,7 @@ function App() {
                     {item.status !== 'completed' && <span className="queue-pill">{String(item.status || 'UNKNOWN').toUpperCase()}</span>}
                   </div>
                 </div>)}</div>}
-          </section>}
+          </section>
           {authNotice && <div className="inline-notice">{authNotice}</div>}
           <footer className="footer"><span>© 2026 KUBANGKATA STUDIO</span><span>CREATE SOMETHING MEANINGFUL.</span></footer>
         </div>

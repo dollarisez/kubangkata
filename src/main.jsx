@@ -331,7 +331,20 @@ function App() {
         <div className="workspace-label">WORKSPACE</div>
         <nav>
           {navItems.map(({ label, icon: Icon }) => (
-            <button key={label} className={`nav-item ${activeNav === label ? 'active' : ''}`} onClick={() => { if (label === 'Buat Video') setActiveNav(label); }} disabled={label !== 'Buat Video'}>
+            <button key={label} className={`nav-item ${activeNav === label ? 'active' : ''}`} onClick={() => {
+              setActiveNav(label);
+              const targets = {
+                'Dashboard': 'page-top',
+                'Buat Video': 'quote-editor',
+                'Koleksi Kata': 'quote-collection',
+                'Musik': 'media-upload',
+                'Video Latar': 'media-upload',
+                'Hasil Video': 'render-output',
+                'Pengaturan': 'text-settings'
+              };
+              const target = document.getElementById(targets[label]);
+              if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }}>
               <Icon size={17} strokeWidth={1.8} /><span>{label}</span>
               {label === 'Buat Video' && <span className="nav-dot" />}
             </button>
@@ -354,7 +367,7 @@ function App() {
           <div className="top-actions"><span className="saved-state"><CheckCircle2 size={14}/> {session ? "Akun terhubung" : "Preview lokal"}</span>{session ? <><span className="account-email">{session.user.email}</span><button className="auth-top-button" onClick={async () => { await supabase.auth.signOut(); setAuthNotice("Anda sudah keluar dari akun."); }}>Keluar</button></> : <button className="auth-top-button" onClick={() => { setAuthNotice(""); setAuthOpen(true); }}>Masuk / Daftar</button>}<button className="icon-button" title="Pengaturan"><Settings2 size={18}/></button><div className="top-avatar">{session?.user?.email?.[0]?.toUpperCase() || "K"}</div></div>
         </header>
 
-        <div className="page-content">
+        <div className="page-content" id="page-top">
           <section className="page-heading">
             <div><div className="eyebrow"><span className="eyebrow-line"/> VIDEO WORKSHOP</div><h1>Buat video <em>bermakna.</em></h1><p>Ubah satu kata-kata bijak menjadi YouTube Shorts dengan sentuhan sinematik.</p></div>
             <button className="button-quiet" onClick={resetProject}><Plus size={16}/> Proyek baru</button>
@@ -378,7 +391,7 @@ function App() {
                 <div className="quote-save-row"><span>{session ? 'Simpan kutipan ke akun Anda' : 'Masuk untuk menyimpan kutipan'}</span><button className="button-primary quote-save-button" onClick={saveQuote} disabled={quoteSaving}>{quoteSaving ? 'Menyimpan…' : 'Simpan kata'}</button></div>
               </div>
 
-              <div className="panel saved-quotes-panel">
+              <div className="panel saved-quotes-panel" id="quote-collection">
                 <div className="panel-heading"><div className="step-number">★</div><div><h2>Koleksi kata saya</h2><p>Kutipan tersimpan di akun Anda.</p></div><span className="panel-tag">{savedQuotes.length} KATA</span></div>
                 {!session ? <div className="quotes-empty">Masuk ke akun untuk melihat koleksi kata pribadi.</div> : quotesLoading ? <div className="quotes-empty">Memuat koleksi kata…</div> : savedQuotes.length === 0 ? <div className="quotes-empty">Belum ada kata tersimpan. Simpan kutipan pertama Anda di atas.</div> : <div className="saved-quotes-list">{savedQuotes.map(item => <button className="saved-quote-item" key={item.id} onClick={() => { setQuote(item.content); setCategory(item.category); setNotice('Kutipan dimuat ke editor.'); }}><span className="saved-quote-category">{item.category}</span><span className="saved-quote-content">{item.content}</span><span className="saved-quote-date">{new Date(item.created_at).toLocaleDateString('id-ID')}</span></button>)}</div>}
               </div>
@@ -407,7 +420,7 @@ function App() {
                 </div>
                 {videoUrl && <video className="hidden-probe" src={videoUrl} muted playsInline onLoadedMetadata={e => setVideoDuration(e.currentTarget.duration)} />}
                 {audioUrl && <audio ref={audioRef} className="hidden-probe" src={audioUrl} onLoadedMetadata={e => setAudioDuration(e.currentTarget.duration)} onEnded={() => { setPlaying(false); if (videoRef.current) videoRef.current.pause(); }} />}
-                <div className="render-action-row">
+                <div className="render-action-row" id="render-output">
                   <div><strong>Siap membuat video?</strong><span>MP3 menentukan durasi akhir. Video latar akan diulang oleh mesin render.</span></div>
                   <button className="button-primary render-button" onClick={createVideoProject} disabled={renderSubmitting || !session}>
                     <Clapperboard size={16}/>{renderSubmitting ? 'Mengunggah & membuat…' : 'Buat Video'}

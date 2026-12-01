@@ -268,7 +268,24 @@ function App() {
       setRenderProgress(0);
       setRenderError('');
       setRenderDownloadUrl('');
-      setNotice('Proyek dan antrean render berhasil dibuat. Worker akan mengambil pekerjaan secara otomatis.');
+
+      const { error: dispatchError } = await supabase.functions.invoke('dispatch-render', {
+        body: { project_id: project.id, job_id: job.id }
+      });
+      if (dispatchError) {
+        const message = 'Antrean tersimpan, tetapi runner gagal dipanggil: ' + dispatchError.message;
+        await supabase.from('render_jobs').update({
+          status: 'failed', error_message: message, finished_at: new Date().toISOString()
+        }).eq('id', job.id);
+        await supabase.from('video_projects').update({
+          status: 'failed', render_error: message
+        }).eq('id', project.id);
+        setRenderStatus('failed');
+        setRenderError(message);
+        setNotice(message);
+      } else {
+        setNotice('Proyek berhasil dibuat. GitHub Actions sedang menyiapkan proses render video.');
+      }
     } catch (error) {
       if (mediaRows.length) {
         await supabase.from('media_assets').delete().in('id', mediaRows.map(item => item.id));

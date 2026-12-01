@@ -130,6 +130,7 @@ function App() {
         window.clearInterval(timer);
         if (error) setRenderError('Video selesai, tetapi tautan unduhan gagal dibuat: ' + error.message);
         else setRenderDownloadUrl(data.signedUrl);
+        setHistoryRefresh(value => value + 1);
       }
     };
     refreshRenderStatus();

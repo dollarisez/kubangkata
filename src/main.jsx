@@ -398,10 +398,6 @@ function App() {
     { label: 'Dashboard', icon: LayoutDashboard },
     { label: 'Buat Video', icon: Clapperboard },
     { label: 'Hasil Video', icon: Film },
-    { label: 'Koleksi Kata', icon: Type },
-    { label: 'Musik', icon: Music2 },
-    { label: 'Video Latar', icon: Film },
-    { label: 'Pengaturan', icon: Settings2 },
   ];
 
   return (
@@ -419,11 +415,7 @@ function App() {
               const targets = {
                 'Dashboard': 'page-top',
                 'Buat Video': 'quote-editor',
-                'Hasil Video': 'render-output',
-                'Koleksi Kata': 'quote-collection',
-                'Musik': 'media-upload',
-                'Video Latar': 'media-upload',
-                'Pengaturan': 'text-settings'
+                'Hasil Video': 'render-output'
               };
               if (label === 'Hasil Video') return;
               const target = document.getElementById(targets[label]);

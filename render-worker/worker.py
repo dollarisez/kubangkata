@@ -26,7 +26,8 @@ HTTP = requests.Session()
 
 
 def api(method, path, **kwargs):
-    response = HTTP.request(method, f"{SUPABASE_URL}{path}", headers=HEADERS, timeout=180, **kwargs)
+    headers = kwargs.pop("headers", HEADERS)
+    response = HTTP.request(method, f"{SUPABASE_URL}{path}", headers=headers, timeout=180, **kwargs)
     if not response.ok:
         raise RuntimeError(f"Supabase {method} {path} failed ({response.status_code}): {response.text[:1200]}")
     if response.content and "application/json" in response.headers.get("content-type", ""):

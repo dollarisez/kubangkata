@@ -399,7 +399,7 @@ function App() {
     { label: 'Koleksi Kata', icon: Type },
     { label: 'Musik', icon: Music2 },
     { label: 'Video Latar', icon: Film },
-    { label: 'Hasil Video', icon: FolderOpen },
+    { label: 'Video Hasil', icon: FolderOpen },
     { label: 'Pengaturan', icon: Settings2 },
   ];
 
@@ -424,7 +424,7 @@ function App() {
                 'Hasil Video': 'render-output',
                 'Pengaturan': 'text-settings'
               };
-              if (label === 'Hasil Video') return;
+              if (label === 'Video Hasil') return;
               const target = document.getElementById(targets[label]);
               if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
             }}>
@@ -452,11 +452,11 @@ function App() {
 
         <div className="page-content" id="page-top">
           <section className="page-heading">
-            <div><div className="eyebrow"><span className="eyebrow-line"/> VIDEO WORKSHOP</div><h1>Buat video <em>bermakna.</em></h1><p>Ubah satu kata-kata bijak menjadi YouTube Shorts dengan sentuhan sinematik.</p></div>
-            <button className="button-quiet" onClick={resetProject}><Plus size={16}/> Proyek baru</button>
+            <div><div className="eyebrow"><span className="eyebrow-line"/> VIDEO WORKSHOP</div><h1>{activeNav === "Video Hasil" ? <>Video <em>hasil.</em></> : <>Buat video <em>bermakna.</em></>}</h1><p>{activeNav === "Video Hasil" ? "Semua video Shorts yang sudah selesai dibuat, tersimpan dan bisa diunduh di sini." : "Ubah satu kata-kata bijak menjadi YouTube Shorts dengan sentuhan sinematik."}</p></div>
+            {activeNav === "Video Hasil" ? <button className="button-quiet" onClick={() => setActiveNav("Buat Video")}><Plus size={16}/> Buat Video</button> : <button className="button-quiet" onClick={resetProject}><Plus size={16}/> Proyek baru</button>}
           </section>
 
-          <div className={`stats-row ${activeNav === "Hasil Video" ? "history-mode-hidden" : ""}`}>
+          <div className={`stats-row ${activeNav === "Video Hasil" ? "history-mode-hidden" : ""}`}>
             <div className="stat-card"><div className="stat-icon purple"><Clapperboard size={17}/></div><div><span>FORMAT OUTPUT</span><strong>Shorts 9:16</strong></div></div>
             <div className="stat-card"><div className="stat-icon blue"><Clock3 size={17}/></div><div><span>DURASI MUSIK</span><strong>40–60 detik</strong></div></div>
             <div className="stat-card"><div className="stat-icon amber"><AudioLines size={17}/></div><div><span>EFEK TULISAN</span><strong>Typewriter</strong></div></div>
@@ -524,32 +524,6 @@ function App() {
                 </div>}
               </div>
 
-              <div className="panel render-history-panel" id="render-output">
-                <div className="panel-heading">
-                  <div className="step-number"><Film size={16}/></div>
-                  <div><h2>Hasil video saya</h2><p>Semua video yang sudah dibuat tersimpan di sini.</p></div>
-                  <button className="history-refresh-button" onClick={() => setHistoryRefresh(value => value + 1)}>Muat ulang</button>
-                </div>
-                {!session ? <div className="quotes-empty">Masuk ke akun untuk melihat hasil video Anda.</div>
-                  : historyLoading ? <div className="quotes-empty">Memuat hasil video…</div>
-                  : historyError ? <div className="quotes-empty">{historyError}</div>
-                  : renderHistory.length === 0 ? <div className="quotes-empty">Belum ada video yang selesai dibuat.</div>
-                  : <div className="render-history-list">{renderHistory.map(item => <div className="render-history-item" key={item.id}>
-                      <div className="render-history-copy">
-                        <span className="saved-quote-category">{item.category || 'Video Shorts'} · {String(item.status || '').toUpperCase()}</span>
-                        <strong>{item.quote_text || 'Video tanpa judul'}</strong>
-                        <span>{new Date(item.created_at).toLocaleString('id-ID')} {item.output_duration_seconds ? '· ' + formatTime(Number(item.output_duration_seconds)) : ''}</span>
-                        {item.render_error && <span className="render-error-text">{item.render_error}</span>}
-                        {item.linkError && <span className="render-error-text">Tautan video gagal dibuat: {item.linkError}</span>}
-                      </div>
-                      {item.signedUrl ? <div className="render-history-actions">
-                        <a className="render-download-button" href={item.signedUrl} target="_blank" rel="noreferrer"><Play size={14}/> Tonton video</a>
-                        <a className="render-download-button" href={item.signedUrl} download="kubangkata-short.mp4"><Download size={14}/> Download MP4</a>
-                      </div> : <span className="queue-pill">{String(item.status || 'UNKNOWN').toUpperCase()}</span>}
-                    </div>)}</div>}
-              </div>
-
-
               <div className="panel" id="text-settings">
                 <div className="panel-heading"><div className="step-number">03</div><div><h2>Gaya tulisan</h2><p>Atur karakter teks yang tampil di video.</p></div></div>
                 <div className="style-preview"><div className="style-preview-icon"><Type size={19}/></div><div><strong>Mesin ketik · Typewriter</strong><span>Huruf muncul satu per satu, lalu tetap tampil sampai musik selesai.</span></div><span className="active-pill">AKTIF</span></div>
@@ -601,7 +575,7 @@ function App() {
               <div className="output-card"><div className="output-heading"><Sparkles size={16}/><strong>Spesifikasi output</strong></div><div className="output-line"><span>Resolusi</span><b>1080 × 1920</b></div><div className="output-line"><span>Format</span><b>MP4 · H.264</b></div><div className="output-line"><span>Frame rate</span><b>30 FPS</b></div><div className="output-line"><span>Durasi</span><b>{audioDuration ? formatTime(audioDuration) : 'Mengikuti MP3'}</b></div><div className="output-line"><span>Loop video</span><b>Seamless adaptif</b></div><div className="output-line"><span>Audio</span><b>Track kontinu</b></div><div className="output-foot"><Gauge size={14}/> Mesin render akan memvalidasi kualitas loop sebelum ekspor.</div></div>
             </aside>
           </div>
-          {activeNav === 'Hasil Video' && <section className="panel standalone-history" id="render-output">
+          {activeNav === 'Video Hasil' && <section className="panel standalone-history" id="render-output">
             <div className="panel-heading">
               <div className="step-number"><Film size={16}/></div>
               <div><h2>Video hasil saya</h2><p>Semua video yang selesai dibuat dan thumbnail YouTube Anda.</p></div>

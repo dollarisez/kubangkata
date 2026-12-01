@@ -58,7 +58,7 @@ Deno.serve(async (req) => {
           },
           {
             role: "user",
-            content: "Kategori: " + project.category + "\\nKutipan video: " + project.quote_text
+            content: "Kategori: " + project.category + "\nKutipan video: " + project.quote_text
           }
         ],
       }),

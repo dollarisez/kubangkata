@@ -27,6 +27,8 @@ function App() {
   const [savedQuotes, setSavedQuotes] = useState([]);
   const [quotesLoading, setQuotesLoading] = useState(false);
   const [quoteSaving, setQuoteSaving] = useState(false);
+  const [renderSubmitting, setRenderSubmitting] = useState(false);
+  const [renderSubmission, setRenderSubmission] = useState(null);
   const [category, setCategory] = useState('Kehidupan');
   const [quote, setQuote] = useState(SAMPLE_QUOTE);
   const [typingSpeed, setTypingSpeed] = useState(55);
@@ -129,6 +131,101 @@ function App() {
     setPlaying(true);
     if (videoRef.current) { videoRef.current.currentTime = 0; videoRef.current.loop = true; videoRef.current.play().catch(() => {}); }
     if (audioRef.current) { audioRef.current.currentTime = 0; await audioRef.current.play().catch(() => {}); }
+  };
+
+  const createVideoProject = async () => {
+    if (!session?.user?.id || !supabase) {
+      setAuthOpen(true);
+      setNotice('Masuk terlebih dahulu sebelum membuat video.');
+      return;
+    }
+    if (!quote.trim()) { setNotice('Tulis atau pilih kata-kata terlebih dahulu.'); return; }
+    if (!videoFile || !audioFile) { setNotice('Pilih video MP4 dan musik MP3 terlebih dahulu.'); return; }
+    if (!audioValid) { setNotice('Durasi musik harus 40–60 detik.'); return; }
+    if (!videoValid) { setNotice('Durasi video latar harus 6,5–9 detik.'); return; }
+    if (audioFile.size > 30 * 1024 * 1024) { setNotice('Ukuran MP3 maksimal 30 MB.'); return; }
+    if (videoFile.size > 100 * 1024 * 1024) { setNotice('Ukuran video MP4 maksimal 100 MB.'); return; }
+
+    setRenderSubmitting(true);
+    setNotice('');
+    setRenderSubmission(null);
+
+    const userId = session.user.id;
+    const safeName = (name) => name.toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '').slice(-90) || 'media';
+    const audioPath = `${userId}/${crypto.randomUUID()}-${safeName(audioFile.name)}`;
+    const videoPath = `${userId}/${crypto.randomUUID()}-${safeName(videoFile.name)}`;
+    let audioUploaded = false;
+    let videoUploaded = false;
+    let mediaRows = [];
+
+    try {
+      const { error: audioUploadError } = await supabase.storage.from('source-audio').upload(audioPath, audioFile, {
+        cacheControl: '3600', upsert: false, contentType: 'audio/mpeg'
+      });
+      if (audioUploadError) throw new Error('Gagal mengunggah MP3: ' + audioUploadError.message);
+      audioUploaded = true;
+
+      const { error: videoUploadError } = await supabase.storage.from('source-video').upload(videoPath, videoFile, {
+        cacheControl: '3600', upsert: false, contentType: 'video/mp4'
+      });
+      if (videoUploadError) throw new Error('Gagal mengunggah MP4: ' + videoUploadError.message);
+      videoUploaded = true;
+
+      const { data: assets, error: assetsError } = await supabase.from('media_assets').insert([
+        {
+          user_id: userId, asset_type: 'music', storage_bucket: 'source-audio',
+          storage_path: audioPath, original_name: audioFile.name, mime_type: 'audio/mpeg',
+          duration_seconds: Number(audioDuration.toFixed(3)), file_size_bytes: audioFile.size
+        },
+        {
+          user_id: userId, asset_type: 'background', storage_bucket: 'source-video',
+          storage_path: videoPath, original_name: videoFile.name, mime_type: 'video/mp4',
+          duration_seconds: Number(videoDuration.toFixed(3)), file_size_bytes: videoFile.size
+        }
+      ]).select('id, asset_type');
+      if (assetsError) throw new Error('Media sudah diunggah, tetapi gagal menyimpan data media: ' + assetsError.message);
+      mediaRows = assets || [];
+      const musicAsset = mediaRows.find(item => item.asset_type === 'music');
+      const backgroundAsset = mediaRows.find(item => item.asset_type === 'background');
+      if (!musicAsset || !backgroundAsset) throw new Error('Data media tidak lengkap setelah diunggah.');
+
+      const { data: project, error: projectError } = await supabase.from('video_projects').insert({
+        user_id: userId,
+        category,
+        quote_text: quote.trim(),
+        music_asset_id: musicAsset.id,
+        background_asset_id: backgroundAsset.id,
+        typing_speed_ms: typingSpeed,
+        resolution: '1080x1920',
+        fps: 30,
+        loop_mode: 'seamless_adaptive',
+        status: 'queued'
+      }).select('id, status, created_at').single();
+      if (projectError) throw new Error('Media tersimpan, tetapi proyek gagal dibuat: ' + projectError.message);
+
+      const { data: job, error: jobError } = await supabase.from('render_jobs').insert({
+        project_id: project.id,
+        user_id: userId,
+        status: 'queued',
+        progress: 0
+      }).select('id, status').single();
+      if (jobError) {
+        await supabase.from('video_projects').update({ status: 'failed', render_error: jobError.message }).eq('id', project.id);
+        throw new Error('Proyek dibuat, tetapi antrean render gagal dibuat: ' + jobError.message);
+      }
+
+      setRenderSubmission({ projectId: project.id, jobId: job.id, status: job.status, createdAt: project.created_at });
+      setNotice('Proyek dan antrean render berhasil dibuat. Menunggu worker render terhubung.');
+    } catch (error) {
+      if (mediaRows.length) {
+        await supabase.from('media_assets').delete().in('id', mediaRows.map(item => item.id));
+      }
+      if (audioUploaded) await supabase.storage.from('source-audio').remove([audioPath]);
+      if (videoUploaded) await supabase.storage.from('source-video').remove([videoPath]);
+      setNotice(error.message || 'Terjadi kesalahan saat membuat proyek video.');
+    } finally {
+      setRenderSubmitting(false);
+    }
   };
 
   const stopPreview = () => {
@@ -240,6 +337,18 @@ function App() {
                 </div>
                 {videoUrl && <video className="hidden-probe" src={videoUrl} muted playsInline onLoadedMetadata={e => setVideoDuration(e.currentTarget.duration)} />}
                 {audioUrl && <audio ref={audioRef} className="hidden-probe" src={audioUrl} onLoadedMetadata={e => setAudioDuration(e.currentTarget.duration)} onEnded={() => { setPlaying(false); if (videoRef.current) videoRef.current.pause(); }} />}
+                <div className="render-action-row">
+                  <div><strong>Siap membuat video?</strong><span>MP3 menentukan durasi akhir. Video latar akan diulang oleh mesin render.</span></div>
+                  <button className="button-primary render-button" onClick={createVideoProject} disabled={renderSubmitting || !session}>
+                    <Clapperboard size={16}/>{renderSubmitting ? 'Mengunggah & membuat…' : 'Buat Video'}
+                  </button>
+                </div>
+                {!session && <div className="render-hint">Masuk ke akun untuk mengunggah media dan membuat proyek video.</div>}
+                {renderSubmission && <div className="render-queue-card">
+                  <div className="render-queue-icon"><Clock3 size={17}/></div>
+                  <div><strong>Proyek masuk antrean</strong><span>ID proyek: {renderSubmission.projectId}</span><span>Status: Menunggu worker render · 0%</span></div>
+                  <span className="queue-pill">QUEUED</span>
+                </div>}
               </div>
 
               <div className="panel">
@@ -251,7 +360,7 @@ function App() {
                 <div className="setting-chips"><span>Putih + bayangan</span><span>Posisi tengah</span><span>Kursor berkedip</span></div>
               </div>
 
-              <div className="notice-box"><AlertCircle size={17}/><p><strong>Preview tahap awal.</strong> File diproses lokal di browser untuk pemeriksaan dan preview. Render MP4 final, penyimpanan cloud, dan analisis seamless loop akan diaktifkan pada tahap mesin render.</p></div>
+              <div className="notice-box"><AlertCircle size={17}/><p><strong>Status mesin render.</strong> Media dan proyek akan disimpan di cloud saat Anda menekan Buat Video. Worker FFmpeg terpisah masih perlu dihubungkan untuk memproses antrean menjadi MP4 final.</p></div>
               {notice && <div className="inline-notice">{notice}</div>}
               <div className="form-actions"><button className="button-secondary" onClick={stopPreview}>Hentikan preview</button><button className="button-primary" onClick={startPreview}><Play size={16} fill="currentColor"/> Preview video</button></div>
             </section>

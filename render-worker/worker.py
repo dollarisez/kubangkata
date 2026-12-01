@@ -1,0 +1,284 @@
+import json
+import math
+import os
+import subprocess
+import tempfile
+import time
+import traceback
+from pathlib import Path
+from urllib.parse import quote
+
+import requests
+from PIL import Image, ImageDraw, ImageFont
+
+SUPABASE_URL = os.environ["SUPABASE_URL"].rstrip("/")
+SERVICE_KEY = os.environ["SUPABASE_SERVICE_ROLE_KEY"]
+POLL_SECONDS = int(os.getenv("POLL_SECONDS", "5"))
+CROSSFADE_SECONDS = float(os.getenv("CROSSFADE_SECONDS", "0.45"))
+FONT_PATH = os.getenv("FONT_PATH", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf")
+WIDTH, HEIGHT, FPS = 1080, 1920, 30
+HEADERS = {
+    "apikey": SERVICE_KEY,
+    "Authorization": f"Bearer {SERVICE_KEY}",
+    "Content-Type": "application/json",
+}
+HTTP = requests.Session()
+
+
+def api(method, path, **kwargs):
+    response = HTTP.request(method, f"{SUPABASE_URL}{path}", headers=HEADERS, timeout=180, **kwargs)
+    if not response.ok:
+        raise RuntimeError(f"Supabase {method} {path} failed ({response.status_code}): {response.text[:1200]}")
+    if response.content and "application/json" in response.headers.get("content-type", ""):
+        return response.json()
+    return response.content
+
+
+def db_rows(table, **params):
+    return api("GET", f"/rest/v1/{table}", params=params)
+
+
+def db_patch(table, filters, values):
+    params = {key: f"eq.{value}" for key, value in filters.items()}
+    return api("PATCH", f"/rest/v1/{table}", params=params, json=values, headers={**HEADERS, "Prefer": "return=minimal"})
+
+
+def storage_download(bucket, object_path, destination):
+    encoded = quote(object_path, safe="/")
+    response = HTTP.get(
+        f"{SUPABASE_URL}/storage/v1/object/{bucket}/{encoded}",
+        headers=HEADERS,
+        timeout=300,
+        stream=True,
+    )
+    if not response.ok:
+        raise RuntimeError(f"Gagal mengunduh {bucket}/{object_path}: {response.status_code} {response.text[:500]}")
+    with open(destination, "wb") as output:
+        for chunk in response.iter_content(1024 * 1024):
+            if chunk:
+                output.write(chunk)
+
+
+def storage_upload(bucket, object_path, source):
+    encoded = quote(object_path, safe="/")
+    with open(source, "rb") as file_obj:
+        response = HTTP.post(
+            f"{SUPABASE_URL}/storage/v1/object/{bucket}/{encoded}",
+            headers={**HEADERS, "Content-Type": "video/mp4", "x-upsert": "false"},
+            data=file_obj,
+            timeout=900,
+        )
+    if not response.ok:
+        raise RuntimeError(f"Gagal mengunggah hasil render: {response.status_code} {response.text[:1000]}")
+
+
+def probe_duration(path):
+    raw = subprocess.check_output([
+        "ffprobe", "-v", "error", "-show_entries", "format=duration",
+        "-of", "default=noprint_wrappers=1:nokey=1", path
+    ], text=True).strip()
+    duration = float(raw)
+    if not math.isfinite(duration) or duration <= 0:
+        raise RuntimeError("Durasi media tidak valid.")
+    return duration
+
+
+def wrap_text(text, font, max_width, draw):
+    words = text.split()
+    lines, current = [], ""
+    for word in words:
+        candidate = f"{current} {word}".strip()
+        if current and draw.textbbox((0, 0), candidate, font=font)[2] > max_width:
+            lines.append(current)
+            current = word
+        else:
+            current = candidate
+    if current:
+        lines.append(current)
+    return lines
+
+
+def make_typewriter_sequence(text, speed_ms, duration, folder):
+    font_size = 64
+    probe = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(probe)
+    while font_size > 34:
+        font = ImageFont.truetype(FONT_PATH, font_size)
+        lines = wrap_text(text, font, int(WIDTH * 0.84), draw)
+        line_height = int(font_size * 1.38)
+        if len(lines) <= 9 and len(lines) * line_height <= int(HEIGHT * 0.58):
+            break
+        font_size -= 2
+    chars_per_stage = len(text)
+    typing_duration = chars_per_stage * speed_ms / 1000.0
+    stage_duration = speed_ms / 1000.0
+    list_path = folder / "typewriter.txt"
+    with open(list_path, "w", encoding="utf-8") as listing:
+        for count in range(chars_per_stage + 1):
+            visible = text[:count]
+            stage_lines = wrap_text(visible, font, int(WIDTH * 0.84), draw) if visible.strip() else []
+            image = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
+            painter = ImageDraw.Draw(image)
+            line_height = int(font_size * 1.38)
+            total_height = max(line_height, len(stage_lines) * line_height)
+            y = (HEIGHT - total_height) // 2
+            for line in stage_lines:
+                bounds = painter.textbbox((0, 0), line, font=font)
+                x = (WIDTH - (bounds[2] - bounds[0])) // 2
+                painter.text((x + 3, y + 4), line, font=font, fill=(0, 0, 0, 175), stroke_width=2, stroke_fill=(0, 0, 0, 120))
+                painter.text((x, y), line, font=font, fill=(255, 255, 255, 255), stroke_width=1, stroke_fill=(20, 20, 25, 210))
+                y += line_height
+            image_path = folder / f"stage_{count:04d}.png"
+            image.save(image_path, optimize=True)
+            listing.write(f"file '{image_path.as_posix()}'\n")
+            if count < chars_per_stage:
+                listing.write(f"duration {stage_duration:.6f}\n")
+        # Concat demuxer needs a final repeated image to honour the last duration.
+        final_path = folder / f"stage_{chars_per_stage:04d}.png"
+        hold = max(0.1, duration - typing_duration)
+        listing.write(f"file '{final_path.as_posix()}'\n")
+        listing.write(f"duration {hold:.6f}\n")
+        listing.write(f"file '{final_path.as_posix()}'\n")
+    return list_path
+
+
+def render_video(project, music_asset, background_asset, music_path, background_path, output_path, workdir):
+    duration = probe_duration(music_path)
+    clip_duration = probe_duration(background_path)
+    if not 40 <= duration <= 60:
+        raise RuntimeError(f"Durasi musik {duration:.1f} detik di luar rentang 40–60 detik.")
+    if not 6.5 <= clip_duration <= 9.0:
+        raise RuntimeError(f"Durasi video latar {clip_duration:.1f} detik di luar rentang 6,5–9 detik.")
+
+    speed = int(project.get("typing_speed_ms") or 55)
+    quote = project["quote_text"].strip()
+    if not quote:
+        raise RuntimeError("Teks kutipan kosong.")
+
+    crossfade = min(CROSSFADE_SECONDS, clip_duration / 5)
+    step = clip_duration - crossfade
+    segments = max(1, math.ceil(max(0, duration - clip_duration) / step) + 1)
+    overlay_list = make_typewriter_sequence(quote, speed, duration, workdir)
+
+    command = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y"]
+    for _ in range(segments):
+        command += ["-i", background_path]
+    music_index = segments
+    overlay_index = segments + 1
+    command += ["-i", music_path, "-f", "concat", "-safe", "0", "-i", str(overlay_list)]
+
+    filters = []
+    for index in range(segments):
+        filters.append(
+            f"[{index}:v]settb=AVTB,setpts=PTS-STARTPTS,"
+            f"scale={WIDTH}:{HEIGHT}:force_original_aspect_ratio=increase,"
+            f"crop={WIDTH}:{HEIGHT},fps={FPS},format=yuv420p[v{index}]"
+        )
+    previous = "v0"
+    for index in range(1, segments):
+        output_label = f"x{index}"
+        offset = index * step
+        filters.append(
+            f"[{previous}][v{index}]xfade=transition=fade:duration={crossfade:.4f}:offset={offset:.4f}[{output_label}]"
+        )
+        previous = output_label
+    filters.append(f"[{previous}]trim=duration={duration:.3f},setpts=PTS-STARTPTS[background]")
+    filters.append(
+        f"[{overlay_index}:v]fps={FPS},format=rgba,"
+        f"tpad=stop_mode=clone:stop_duration={duration:.3f}[typing]"
+    )
+    filters.append("[background][typing]overlay=shortest=0:format=auto,format=yuv420p[vout]")
+
+    command += [
+        "-filter_complex", ";".join(filters),
+        "-map", "[vout]", "-map", f"{music_index}:a:0",
+        "-t", f"{duration:.3f}",
+        "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
+        "-pix_fmt", "yuv420p", "-r", str(FPS),
+        "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart",
+        output_path,
+    ]
+    subprocess.run(command, check=True, timeout=1800)
+    return duration
+
+
+def process_job(job):
+    job_id, project_id = job["job_id"], job["project_id"]
+    project_rows = db_rows("video_projects", id=f"eq.{project_id}", select="*")
+    if not project_rows:
+        raise RuntimeError("Proyek video tidak ditemukan.")
+    project = project_rows[0]
+    music_rows = db_rows("media_assets", id=f"eq.{project['music_asset_id']}", select="*")
+    video_rows = db_rows("media_assets", id=f"eq.{project['background_asset_id']}", select="*")
+    if not music_rows or not video_rows:
+        raise RuntimeError("File media proyek tidak lengkap.")
+    music_asset, video_asset = music_rows[0], video_rows[0]
+
+    with tempfile.TemporaryDirectory(prefix=f"kubangkata-{job_id}-") as temp:
+        folder = Path(temp)
+        music_path = folder / "music.mp3"
+        background_path = folder / "background.mp4"
+        output_path = folder / "final.mp4"
+        storage_download(music_asset["storage_bucket"], music_asset["storage_path"], music_path)
+        db_patch("render_jobs", {"id": job_id}, {"progress": 8})
+        storage_download(video_asset["storage_bucket"], video_asset["storage_path"], background_path)
+        db_patch("render_jobs", {"id": job_id}, {"progress": 15})
+        duration = render_video(project, music_asset, video_asset, music_path, background_path, output_path, folder)
+        db_patch("render_jobs", {"id": job_id}, {"progress": 90})
+        output_object = f"{job['user_id']}/{project_id}.mp4"
+        storage_upload("rendered-videos", output_object, output_path)
+        db_patch("video_projects", {"id": project_id}, {
+            "status": "completed",
+            "output_bucket": "rendered-videos",
+            "output_path": output_object,
+            "output_duration_seconds": round(duration, 3),
+            "render_error": None,
+        })
+        db_patch("render_jobs", {"id": job_id}, {
+            "status": "completed", "progress": 100, "finished_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            "error_message": None,
+        })
+        print(f"[DONE] job={job_id} project={project_id} duration={duration:.2f}s output={output_object}", flush=True)
+
+
+def fail_job(job, error):
+    message = str(error)[:4000]
+    try:
+        db_patch("render_jobs", {"id": job["job_id"]}, {
+            "status": "failed", "error_message": message,
+            "finished_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        })
+        db_patch("video_projects", {"id": job["project_id"]}, {
+            "status": "failed", "render_error": message,
+        })
+    except Exception:
+        traceback.print_exc()
+    print(f"[FAILED] job={job.get('job_id')} error={message}", flush=True)
+
+
+def claim_job():
+    result = api("POST", "/rest/v1/rpc/claim_next_render_job", json={})
+    return result[0] if result else None
+
+
+def main():
+    print("[KUBANGKATA] FFmpeg worker started; waiting for render jobs.", flush=True)
+    while True:
+        try:
+            job = claim_job()
+            if not job:
+                time.sleep(POLL_SECONDS)
+                continue
+            print(f"[START] job={job['job_id']} project={job['project_id']}", flush=True)
+            try:
+                process_job(job)
+            except Exception as error:
+                traceback.print_exc()
+                fail_job(job, error)
+        except Exception:
+            traceback.print_exc()
+            time.sleep(POLL_SECONDS)
+
+
+if __name__ == "__main__":
+    main()

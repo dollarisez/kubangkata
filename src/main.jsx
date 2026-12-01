@@ -29,6 +29,10 @@ function App() {
   const [quoteSaving, setQuoteSaving] = useState(false);
   const [renderSubmitting, setRenderSubmitting] = useState(false);
   const [renderSubmission, setRenderSubmission] = useState(null);
+  const [renderStatus, setRenderStatus] = useState('queued');
+  const [renderProgress, setRenderProgress] = useState(0);
+  const [renderError, setRenderError] = useState('');
+  const [renderDownloadUrl, setRenderDownloadUrl] = useState('');
   const [category, setCategory] = useState('Kehidupan');
   const [quote, setQuote] = useState(SAMPLE_QUOTE);
   const [typingSpeed, setTypingSpeed] = useState(55);
@@ -83,6 +87,45 @@ function App() {
     else { setSavedQuotes(current => [data, ...current]); setNotice('Kata-kata berhasil disimpan ke Koleksi Kata.'); }
     setQuoteSaving(false);
   };
+
+  useEffect(() => {
+    if (!renderSubmission?.projectId || !session?.user?.id || !supabase) return undefined;
+    let active = true;
+    let timer;
+    const refreshRenderStatus = async () => {
+      const [{ data: project, error: projectError }, { data: job, error: jobError }] = await Promise.all([
+        supabase.from('video_projects')
+          .select('status, output_bucket, output_path, output_duration_seconds, render_error')
+          .eq('id', renderSubmission.projectId).maybeSingle(),
+        supabase.from('render_jobs')
+          .select('status, progress, error_message')
+          .eq('project_id', renderSubmission.projectId)
+          .order('created_at', { ascending: false }).limit(1).maybeSingle()
+      ]);
+      if (!active) return;
+      if (projectError || jobError) {
+        setRenderError((projectError || jobError).message);
+        return;
+      }
+      const status = job?.status === 'processing' ? 'rendering' : (project?.status || job?.status || 'queued');
+      setRenderStatus(status);
+      setRenderProgress(Number(job?.progress || 0));
+      if (status === 'failed') {
+        setRenderError(project?.render_error || job?.error_message || 'Render gagal. Periksa log worker.');
+        return;
+      }
+      if (status === 'completed' && project?.output_bucket && project?.output_path) {
+        const { data, error } = await supabase.storage.from(project.output_bucket)
+          .createSignedUrl(project.output_path, 60 * 60);
+        if (!active) return;
+        if (error) setRenderError('Video selesai, tetapi tautan unduhan gagal dibuat: ' + error.message);
+        else setRenderDownloadUrl(data.signedUrl);
+      }
+    };
+    refreshRenderStatus();
+    timer = window.setInterval(refreshRenderStatus, 4000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [renderSubmission?.projectId, session?.user?.id]);
 
   const quoteWords = useMemo(() => quote.trim().length, [quote]);
   const audioValid = audioDuration !== null && audioDuration >= 40 && audioDuration <= 60;
@@ -215,7 +258,11 @@ function App() {
       }
 
       setRenderSubmission({ projectId: project.id, jobId: job.id, status: job.status, createdAt: project.created_at });
-      setNotice('Proyek dan antrean render berhasil dibuat. Menunggu worker render terhubung.');
+      setRenderStatus('queued');
+      setRenderProgress(0);
+      setRenderError('');
+      setRenderDownloadUrl('');
+      setNotice('Proyek dan antrean render berhasil dibuat. Worker akan mengambil pekerjaan secara otomatis.');
     } catch (error) {
       if (mediaRows.length) {
         await supabase.from('media_assets').delete().in('id', mediaRows.map(item => item.id));
@@ -345,9 +392,16 @@ function App() {
                 </div>
                 {!session && <div className="render-hint">Masuk ke akun untuk mengunggah media dan membuat proyek video.</div>}
                 {renderSubmission && <div className="render-queue-card">
-                  <div className="render-queue-icon"><Clock3 size={17}/></div>
-                  <div><strong>Proyek masuk antrean</strong><span>ID proyek: {renderSubmission.projectId}</span><span>Status: Menunggu worker render · 0%</span></div>
-                  <span className="queue-pill">QUEUED</span>
+                  <div className="render-queue-icon">{renderStatus === 'completed' ? <CheckCircle2 size={17}/> : renderStatus === 'failed' ? <AlertCircle size={17}/> : <Clock3 size={17}/>}</div>
+                  <div className="render-queue-details">
+                    <strong>{renderStatus === 'completed' ? 'Video berhasil dirender' : renderStatus === 'failed' ? 'Render video gagal' : renderStatus === 'rendering' ? 'Sedang membuat video' : 'Proyek masuk antrean'}</strong>
+                    <span>ID proyek: {renderSubmission.projectId}</span>
+                    <span>Status: {renderStatus.toUpperCase()} · {renderProgress}%</span>
+                    {renderError && <span className="render-error-text">{renderError}</span>}
+                    {renderDownloadUrl && <a className="render-download-button" href={renderDownloadUrl} target="_blank" rel="noreferrer"><Download size={14}/> Unduh MP4 hasil render</a>}
+                  </div>
+                  <span className="queue-pill">{renderStatus.toUpperCase()}</span>
+                  <div className="render-progress-track"><i style={{ width: `${renderProgress}%` }}/></div>
                 </div>}
               </div>
 

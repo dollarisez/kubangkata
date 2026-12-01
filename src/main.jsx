@@ -550,10 +550,10 @@ function App() {
                   <div className="phone-frame">
                     {videoUrl ? <video ref={videoRef} className="preview-video" src={videoUrl} muted playsInline loop onEnded={() => {}} /> : <div className="preview-placeholder"><div className="placeholder-orb"><Video size={25}/></div><strong>Preview video Anda</strong><span>Unggah video MP4 untuk melihat latar.</span></div>}
                     <div className="video-vignette"/>
-                    <div className="quote-overlay" style={{position:'absolute',left:0,right:0,top:textPosition==='upper'?'34%':textPosition==='lower'?'68%':'54%',transform:'translateY(-50%)'}}>
+                    <div className="quote-overlay" style={{position:'absolute',left:0,right:0,top:textPosition==='upper'?'34%':textPosition==='lower'?'64%':'54%',transform:'translateY(-50%)'}}>
                       <div className="quote-category">{category.toUpperCase()}</div>
                       <p style={{fontSize:`clamp(13px, ${textSize/3.2}px, 32px)`,color:textColor==='gold'?'#ffbe23':textColor==='white'?'#ffffff':'#4ce1f0',WebkitTextStroke:'0.45px #10232b',textShadow:'2px 3px 0 #07121a, 0 3px 9px #000'}}>{playing ? typed : quote || 'Kata-kata bijak Anda akan tampil di sini.'}<span className={playing && typed.length < quote.length ? 'type-cursor visible' : 'type-cursor'}>|</span></p>
-                      <div className="quote-brand">KUBANGKATA</div>
+                      <div className="quote-brand"><span>Kubang</span><strong>Kata</strong><i>✒</i></div>
                     </div>
                     <div className="phone-bottom"><span>SHORTS PREVIEW</span><span>● ● ●</span></div>
                   </div>

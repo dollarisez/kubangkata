@@ -197,8 +197,11 @@ def draw_channel_logo(painter):
     painter.line((int(WIDTH * 0.30), y + 91, int(WIDTH * 0.70), y + 91), fill=(238, 166, 27, 220), width=3)
 
 
-def make_typewriter_sequence(text, speed_ms, duration, folder):
-    font_size = 72
+def make_typewriter_sequence(text, speed_ms, duration, folder, project):
+    font_size = max(42, min(96, int(project.get('text_size') or 72)))
+    text_color = project.get('text_color') or 'cyan'
+    text_fill = {'cyan': (76, 225, 240, 255), 'white': (255, 255, 255, 255), 'gold': (255, 190, 35, 255)}.get(text_color, (76, 225, 240, 255))
+    text_y = {'upper': 0.34, 'center': 0.55, 'lower': 0.68}.get(project.get('text_position') or 'center', 0.55)
     probe = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
     draw = ImageDraw.Draw(probe)
     max_text_width = int(WIDTH * 0.90)
@@ -221,13 +224,13 @@ def make_typewriter_sequence(text, speed_ms, duration, folder):
             painter = ImageDraw.Draw(image)
             line_height = int(font_size * 1.32)
             total_height = max(line_height, len(stage_lines) * line_height)
-            y = int(HEIGHT * 0.55 - total_height / 2)
+            y = int(HEIGHT * text_y - total_height / 2)
             for line in stage_lines:
                 bounds = painter.textbbox((0, 0), line, font=font)
                 x = (WIDTH - (bounds[2] - bounds[0])) // 2
                 painter.text((x + 4, y + 6), line, font=font, fill=(0, 0, 0, 190), stroke_width=13, stroke_fill=(0, 0, 0, 170))
-                painter.text((x, y), line, font=font, fill=(63, 220, 235, 255), stroke_width=10, stroke_fill=(4, 22, 31, 255))
-                painter.text((x, y), line, font=font, fill=(76, 225, 240, 255), stroke_width=2, stroke_fill=(16, 89, 111, 255))
+                painter.text((x, y), line, font=font, fill=text_fill, stroke_width=10, stroke_fill=(4, 22, 31, 255))
+                painter.text((x, y), line, font=font, fill=text_fill, stroke_width=2, stroke_fill=(16, 89, 111, 255))
                 y += line_height
             draw_channel_logo(painter)
             image_path = folder / f"stage_{count:04d}.png"
@@ -261,7 +264,7 @@ def render_video(project, music_asset, background_asset, music_path, background_
     crossfade = min(CROSSFADE_SECONDS, clip_duration / 5)
     step = clip_duration - crossfade
     segments = max(1, math.ceil(max(0, duration - clip_duration) / step) + 1)
-    overlay_list = make_typewriter_sequence(quote, speed, duration, workdir)
+    overlay_list = make_typewriter_sequence(quote, speed, duration, workdir, project)
 
     command = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-nostats", "-progress", "pipe:1", "-y"]
     for _ in range(segments):

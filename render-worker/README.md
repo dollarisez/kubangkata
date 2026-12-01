@@ -7,6 +7,7 @@ This worker claims one queued job from Supabase, downloads private source media,
 - The 6.5–9 second MP4 background is repeated with overlapping FFmpeg crossfades.
 - Quote text is drawn in the center with bold turquoise lettering, a thick dark outline, and a soft shadow; it is revealed character-by-character at the project's `typing_speed_ms`.
 - A persistent white-and-gold **KubangKata** wordmark with a quill mark is embedded near the bottom of every rendered frame.
+- Each project can choose text size (42–96 px), text color (cyan/white/gold), and vertical position (upper/center/lower); the selected settings are saved with the project and applied by the render worker.
 - Output: 1080x1920, 30 FPS, H.264 video, AAC audio, fast-start MP4.
 - Output object path: `<user_id>/<project_id>.mp4`.
 

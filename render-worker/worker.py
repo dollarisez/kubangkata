@@ -198,7 +198,10 @@ def render_video(project, music_asset, background_asset, music_path, background_
         "-filter_complex", ";".join(filters),
         "-map", "[vout]", "-map", f"{music_index}:a:0",
         "-t", f"{duration:.3f}",
-        "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
+        # Keep output comfortably below the current Supabase upload ceiling.
+        # 2 Mbps video + 192 kbps audio is about 16.5 MB for a 60-second Short.
+        "-c:v", "libx264", "-preset", "veryfast",
+        "-b:v", "2000k", "-maxrate", "2400k", "-bufsize", "4800k",
         "-pix_fmt", "yuv420p", "-r", str(FPS),
         "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart",
         output_path,

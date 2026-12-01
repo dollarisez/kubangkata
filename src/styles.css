@@ -91,3 +91,9 @@
 .style-control-grid select{width:100%;min-width:0;padding:10px 11px;border:1px solid var(--line);border-radius:7px;background:#0d1627;color:#e5e9f2;font:inherit;font-size:10px;outline:none}
 .style-control-grid select:focus{border-color:#9275ff}
 @media(max-width:560px){.style-control-grid{grid-template-columns:1fr 1fr;gap:8px}}
+
+/* Live preview mirrors the exported caption and channel wordmark */
+.quote-overlay p{font-weight:800;line-height:1.28;-webkit-text-stroke:.45px #10232b;text-shadow:2px 3px 0 #07121a,0 3px 9px #000}
+.quote-brand{display:flex;align-items:baseline;justify-content:center;gap:2px;margin-top:18px;font-family:Georgia,serif;font-style:italic;font-size:clamp(13px,3.8vw,22px);font-weight:700;letter-spacing:-.7px;color:#fff;text-shadow:1px 2px 3px #000}
+.quote-brand strong{color:#ffbe23;font-size:1.04em}
+.quote-brand i{color:#ffbe23;font-size:1.35em;margin-left:3px;text-shadow:1px 2px 3px #000}

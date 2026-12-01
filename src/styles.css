@@ -106,4 +106,4 @@
 .thumbnail-generate-button:hover{background:#9275ff30}
 .thumbnail-generate-button:disabled{opacity:.55;cursor:wait}
 .thumbnail-preview-link{display:block;width:min(100%,320px);margin-top:5px}
-.thumbnail-preview{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border:1px solid var(--line);border-radius:7px}
+.thumbnail-preview{display:block;width:min(100%,220px);aspect-ratio:9/16;object-fit:contain;border:1px solid var(--line);border-radius:7px;background:#080d18}

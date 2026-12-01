@@ -87,8 +87,11 @@ def storage_upload(bucket, object_path, source):
         "Upload-Length": str(file_size),
         "Upload-Metadata": metadata,
         "x-upsert": "true",
+        # HEADERS defaults to application/json for REST calls; TUS creation
+        # requests must use the TUS binary content type instead.
+        "Content-Type": "application/offset+octet-stream",
     }
-    response = HTTP.post(endpoint, headers=tus_headers, timeout=120)
+    response = HTTP.post(endpoint, headers=tus_headers, data=b"", timeout=120)
     if response.status_code not in (201,):
         raise RuntimeError(
             f"Gagal memulai TUS upload: {response.status_code} {response.text[:1000]}"

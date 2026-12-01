@@ -70,9 +70,9 @@ Deno.serve(async (req) => {
     }
     const headline = String(titleResult?.choices?.[0]?.message?.content || "")
       .replace(/^["'“”‘’]+|["'“”‘’]+$/g, "")
-      .replace(/\\s+/g, " ")
+      .replace(/\s+/g, " ")
       .trim()
-      .split("\\n")[0]
+      .split("\n")[0]
       .slice(0, 90);
     if (!headline) return json({ error: "AI tidak menghasilkan judul thumbnail." }, 502);
 
@@ -83,7 +83,7 @@ Deno.serve(async (req) => {
       "The headline is a short editorial title inspired by the quote, NOT the quote itself. Never display the original quote, any excerpt from it, or additional text.",
       "Add a small elegant channel signature reading KUBANGKATA. Keep headline and logo within generous safe margins. No extra words, no watermark, no mockup, no border.",
       "Category mood: " + project.category + ". Make the background visually relevant to the meaning of the quote."
-    ].join("\\n");
+    ].join("\n");
 
     const imageResponse = await fetch("https://api.openai.com/v1/images/generations", {
       method: "POST",

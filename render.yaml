@@ -1,0 +1,11 @@
+services:
+  - type: worker
+    name: kubangkata-render-worker
+    runtime: docker
+    dockerfilePath: ./render-worker/Dockerfile
+    dockerContext: ./render-worker
+    envVars:
+      - key: SUPABASE_URL
+        value: https://apboubcxbzlymjqswrot.supabase.co
+      - key: SUPABASE_SECRET_KEY
+        sync: false

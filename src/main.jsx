@@ -31,15 +31,12 @@ function App() {
   const [session, setSession] = useState(null);
   const [authOpen, setAuthOpen] = useState(false);
   const [authNotice, setAuthNotice] = useState('');
-  const [savedQuotes, setSavedQuotes] = useState([]);
-  const [quotesLoading, setQuotesLoading] = useState(false);
   const [renderHistory, setRenderHistory] = useState([]);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyError, setHistoryError] = useState('');
   const [historyRefresh, setHistoryRefresh] = useState(0);
   const [thumbnailBusy, setThumbnailBusy] = useState('');
   const [thumbnailNotice, setThumbnailNotice] = useState('');
-  const [quoteSaving, setQuoteSaving] = useState(false);
   const [renderSubmitting, setRenderSubmitting] = useState(false);
   const [renderSubmission, setRenderSubmission] = useState(null);
   const [renderStatus, setRenderStatus] = useState('queued');
@@ -85,35 +82,6 @@ function App() {
     const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => setSession(nextSession));
     return () => listener.subscription.unsubscribe();
   }, []);
-
-  useEffect(() => {
-    let active = true;
-    const loadQuotes = async () => {
-      if (!session?.user?.id || !supabase) { setSavedQuotes([]); return; }
-      setQuotesLoading(true);
-      const { data, error } = await supabase.from('quotes').select('id, category, content, created_at').order('created_at', { ascending: false });
-      if (active) {
-        if (error) setNotice('Gagal memuat koleksi kata: ' + error.message);
-        else setSavedQuotes(data || []);
-        setQuotesLoading(false);
-      }
-    };
-    loadQuotes();
-    return () => { active = false; };
-  }, [session?.user?.id]);
-
-  const saveQuote = async () => {
-    const content = quote.trim();
-    if (!session?.user?.id) { setAuthOpen(true); setNotice('Silakan masuk terlebih dahulu untuk menyimpan kata-kata.'); return; }
-    if (!content) { setNotice('Tulis kata-kata terlebih dahulu sebelum menyimpan.'); return; }
-    setQuoteSaving(true); setNotice('');
-    const { data, error } = await supabase.from('quotes').insert({
-      user_id: session.user.id, category, content
-    }).select('id, category, content, created_at').single();
-    if (error) setNotice('Gagal menyimpan: ' + error.message);
-    else { setSavedQuotes(current => [data, ...current]); setNotice('Kata-kata berhasil disimpan ke Koleksi Kata.'); }
-    setQuoteSaving(false);
-  };
 
   useEffect(() => {
     if (!renderSubmission?.projectId || !session?.user?.id || !supabase) return undefined;
@@ -464,13 +432,7 @@ function App() {
                 <label className="field-label quote-label" htmlFor="quote">TULIS KATA-KATA ANDA <span>{quote.length}/500</span></label>
                 <textarea id="quote" maxLength={500} value={quote} onChange={e => setQuote(e.target.value)} placeholder="Tuliskan satu kata-kata bijak di sini..." />
                 <div className="field-foot"><span>{quoteWords} karakter</span><span>Disarankan 80–180 karakter</span></div>
-                <div className="quote-save-row"><span>{session ? 'Simpan kutipan ke akun Anda' : 'Masuk untuk menyimpan kutipan'}</span><button className="button-primary quote-save-button" onClick={saveQuote} disabled={quoteSaving}>{quoteSaving ? 'Menyimpan…' : 'Simpan kata'}</button></div>
-              </div>
-
-              <div className="panel saved-quotes-panel" id="quote-collection">
-                <div className="panel-heading"><div className="step-number">★</div><div><h2>Koleksi kata saya</h2><p>Kutipan tersimpan di akun Anda.</p></div><span className="panel-tag">{savedQuotes.length} KATA</span></div>
-                {!session ? <div className="quotes-empty">Masuk ke akun untuk melihat koleksi kata pribadi.</div> : quotesLoading ? <div className="quotes-empty">Memuat koleksi kata…</div> : savedQuotes.length === 0 ? <div className="quotes-empty">Belum ada kata tersimpan. Simpan kutipan pertama Anda di atas.</div> : <div className="saved-quotes-list">{savedQuotes.map(item => <button className="saved-quote-item" key={item.id} onClick={() => { setQuote(item.content); setCategory(item.category); setNotice('Kutipan dimuat ke editor.'); }}><span className="saved-quote-category">{item.category}</span><span className="saved-quote-content">{item.content}</span><span className="saved-quote-date">{new Date(item.created_at).toLocaleDateString('id-ID')}</span></button>)}</div>}
-              </div>
+                </div>
 
               <div className="panel" id="media-upload">
                 <div className="panel-heading"><div className="step-number">02</div><div><h2>Media & musik</h2><p>Unggah aset yang akan dirangkai.</p></div><span className="panel-tag">MP3 + MP4</span></div>

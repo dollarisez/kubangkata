@@ -120,7 +120,7 @@ function App() {
         <div className="workspace-label">WORKSPACE</div>
         <nav>
           {navItems.map(({ label, icon: Icon }) => (
-            <button key={label} className={`nav-item ${activeNav === label ? 'active' : ''}`} onClick={() => setActiveNav(label)}>
+            <button key={label} className={`nav-item ${activeNav === label ? 'active' : ''}`} onClick={() => { if (label === 'Buat Video') setActiveNav(label); }} disabled={label !== 'Buat Video'}>
               <Icon size={17} strokeWidth={1.8} /><span>{label}</span>
               {label === 'Buat Video' && <span className="nav-dot" />}
             </button>
@@ -140,7 +140,7 @@ function App() {
       <main className="main-area">
         <header className="topbar">
           <div className="breadcrumb">Workspace <span>/</span> <b>{activeNav}</b></div>
-          <div className="top-actions"><span className="saved-state"><CheckCircle2 size={14}/> Draft lokal</span><button className="icon-button" title="Pengaturan"><Settings2 size={18}/></button><div className="top-avatar">K</div></div>
+          <div className="top-actions"><span className="saved-state"><CheckCircle2 size={14}/> Preview lokal</span><button className="icon-button" title="Pengaturan"><Settings2 size={18}/></button><div className="top-avatar">K</div></div>
         </header>
 
         <div className="page-content">

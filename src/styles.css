@@ -97,3 +97,13 @@
 .quote-brand{display:flex;align-items:baseline;justify-content:center;gap:2px;margin-top:18px;font-family:Georgia,serif;font-style:italic;font-size:clamp(13px,3.8vw,22px);font-weight:700;letter-spacing:-.7px;color:#fff;text-shadow:1px 2px 3px #000}
 .quote-brand strong{color:#ffbe23;font-size:1.04em}
 .quote-brand i{color:#ffbe23;font-size:1.35em;margin-left:3px;text-shadow:1px 2px 3px #000}
+
+/* Dedicated video-results screen */
+.history-mode-hidden{display:none!important}
+.standalone-history{margin-top:0;min-height:320px}
+.thumbnail-notice{margin-bottom:14px}
+.thumbnail-generate-button{display:inline-flex;align-items:center;justify-content:center;gap:6px;margin-top:8px;padding:8px 10px;border:1px solid #9275ff66;border-radius:6px;background:#9275ff1b;color:#d2c7ff;font:inherit;font-size:9px;white-space:nowrap}
+.thumbnail-generate-button:hover{background:#9275ff30}
+.thumbnail-generate-button:disabled{opacity:.55;cursor:wait}
+.thumbnail-preview-link{display:block;width:min(100%,320px);margin-top:5px}
+.thumbnail-preview{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border:1px solid var(--line);border-radius:7px}

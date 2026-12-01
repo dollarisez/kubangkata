@@ -26,6 +26,9 @@ function App() {
   const [authNotice, setAuthNotice] = useState('');
   const [savedQuotes, setSavedQuotes] = useState([]);
   const [quotesLoading, setQuotesLoading] = useState(false);
+  const [renderHistory, setRenderHistory] = useState([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState('');
   const [quoteSaving, setQuoteSaving] = useState(false);
   const [renderSubmitting, setRenderSubmitting] = useState(false);
   const [renderSubmission, setRenderSubmission] = useState(null);
@@ -132,6 +135,42 @@ function App() {
     timer = window.setInterval(refreshRenderStatus, 4000);
     return () => { active = false; window.clearInterval(timer); };
   }, [renderSubmission?.projectId, session?.user?.id]);
+
+  useEffect(() => {
+    let active = true;
+    const loadRenderHistory = async () => {
+      if (!session?.user?.id || !supabase) {
+        setRenderHistory([]);
+        return;
+      }
+      setHistoryLoading(true);
+      setHistoryError('');
+      const { data, error } = await supabase.from('video_projects')
+        .select('id, category, quote_text, status, output_bucket, output_path, output_duration_seconds, created_at, render_error')
+        .eq('user_id', session.user.id)
+        .order('created_at', { ascending: false })
+        .limit(20);
+      if (!active) return;
+      if (error) {
+        setHistoryError('Gagal memuat hasil video: ' + error.message);
+        setRenderHistory([]);
+        setHistoryLoading(false);
+        return;
+      }
+      const projects = await Promise.all((data || []).map(async project => {
+        if (project.status !== 'completed' || !project.output_bucket || !project.output_path) return { ...project, signedUrl: '' };
+        const { data: signed, error: signedError } = await supabase.storage
+          .from(project.output_bucket).createSignedUrl(project.output_path, 60 * 60);
+        return { ...project, signedUrl: signedError ? '' : signed?.signedUrl || '', linkError: signedError?.message || '' };
+      }));
+      if (active) {
+        setRenderHistory(projects);
+        setHistoryLoading(false);
+      }
+    };
+    loadRenderHistory();
+    return () => { active = false; };
+  }, [session?.user?.id, renderSubmission?.projectId]);
 
   const quoteWords = useMemo(() => quote.trim().length, [quote]);
   const audioValid = audioDuration !== null && audioDuration >= 40 && audioDuration <= 60;
@@ -420,7 +459,7 @@ function App() {
                 </div>
                 {videoUrl && <video className="hidden-probe" src={videoUrl} muted playsInline onLoadedMetadata={e => setVideoDuration(e.currentTarget.duration)} />}
                 {audioUrl && <audio ref={audioRef} className="hidden-probe" src={audioUrl} onLoadedMetadata={e => setAudioDuration(e.currentTarget.duration)} onEnded={() => { setPlaying(false); if (videoRef.current) videoRef.current.pause(); }} />}
-                <div className="render-action-row" id="render-output">
+                <div className="render-action-row">
                   <div><strong>Siap membuat video?</strong><span>MP3 menentukan durasi akhir. Video latar akan diulang oleh mesin render.</span></div>
                   <button className="button-primary render-button" onClick={createVideoProject} disabled={renderSubmitting || !session}>
                     <Clapperboard size={16}/>{renderSubmitting ? 'Mengunggah & membuat…' : 'Buat Video'}
@@ -441,6 +480,32 @@ function App() {
                 </div>}
               </div>
 
+              <div className="panel render-history-panel" id="render-output">
+                <div className="panel-heading">
+                  <div className="step-number"><Film size={16}/></div>
+                  <div><h2>Hasil video saya</h2><p>Semua video yang sudah dibuat tersimpan di sini.</p></div>
+                  <button className="history-refresh-button" onClick={() => setRenderSubmission(current => current ? { ...current, projectId: current.projectId } : { projectId: 'refresh-' + Date.now() })}>Muat ulang</button>
+                </div>
+                {!session ? <div className="quotes-empty">Masuk ke akun untuk melihat hasil video Anda.</div>
+                  : historyLoading ? <div className="quotes-empty">Memuat hasil video…</div>
+                  : historyError ? <div className="quotes-empty">{historyError}</div>
+                  : renderHistory.length === 0 ? <div className="quotes-empty">Belum ada video yang selesai dibuat.</div>
+                  : <div className="render-history-list">{renderHistory.map(item => <div className="render-history-item" key={item.id}>
+                      <div className="render-history-copy">
+                        <span className="saved-quote-category">{item.category || 'Video Shorts'} · {String(item.status || '').toUpperCase()}</span>
+                        <strong>{item.quote_text || 'Video tanpa judul'}</strong>
+                        <span>{new Date(item.created_at).toLocaleString('id-ID')} {item.output_duration_seconds ? '· ' + formatTime(Number(item.output_duration_seconds)) : ''}</span>
+                        {item.render_error && <span className="render-error-text">{item.render_error}</span>}
+                        {item.linkError && <span className="render-error-text">Tautan video gagal dibuat: {item.linkError}</span>}
+                      </div>
+                      {item.signedUrl ? <div className="render-history-actions">
+                        <a className="render-download-button" href={item.signedUrl} target="_blank" rel="noreferrer"><Play size={14}/> Tonton video</a>
+                        <a className="render-download-button" href={item.signedUrl} download="kubangkata-short.mp4"><Download size={14}/> Download MP4</a>
+                      </div> : <span className="queue-pill">{String(item.status || 'UNKNOWN').toUpperCase()}</span>}
+                    </div>)}</div>}
+              </div>
+
+
               <div className="panel" id="text-settings">
                 <div className="panel-heading"><div className="step-number">03</div><div><h2>Gaya tulisan</h2><p>Atur karakter teks yang tampil di video.</p></div></div>
                 <div className="style-preview"><div className="style-preview-icon"><Type size={19}/></div><div><strong>Mesin ketik · Typewriter</strong><span>Huruf muncul satu per satu, lalu tetap tampil sampai musik selesai.</span></div><span className="active-pill">AKTIF</span></div>
@@ -450,7 +515,7 @@ function App() {
                 <div className="setting-chips"><span>Putih + bayangan</span><span>Posisi tengah</span><span>Kursor berkedip</span></div>
               </div>
 
-              <div className="notice-box"><AlertCircle size={17}/><p><strong>Status mesin render.</strong> Media dan proyek akan disimpan di cloud saat Anda menekan Buat Video. Worker FFmpeg terpisah masih perlu dihubungkan untuk memproses antrean menjadi MP4 final.</p></div>
+              <div className="notice-box"><CheckCircle2 size={17}/><p><strong>Video tersimpan di cloud.</strong> Setelah proses render selesai, hasil MP4 akan muncul otomatis di bagian Hasil Video saya.</p></div>
               {notice && <div className="inline-notice">{notice}</div>}
               <div className="form-actions"><button className="button-secondary" onClick={stopPreview}>Hentikan preview</button><button className="button-primary" onClick={startPreview}><Play size={16} fill="currentColor"/> Preview video</button></div>
             </section>

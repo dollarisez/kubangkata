@@ -12,16 +12,18 @@ import requests
 from PIL import Image, ImageDraw, ImageFont
 
 SUPABASE_URL = os.environ["SUPABASE_URL"].rstrip("/")
-SERVICE_KEY = os.environ["SUPABASE_SERVICE_ROLE_KEY"]
+SERVICE_KEY = os.getenv("SUPABASE_SECRET_KEY") or os.getenv("SUPABASE_SERVICE_ROLE_KEY")
+if not SERVICE_KEY:
+    raise RuntimeError("Set SUPABASE_SECRET_KEY (preferred) or SUPABASE_SERVICE_ROLE_KEY.")
 POLL_SECONDS = int(os.getenv("POLL_SECONDS", "5"))
 CROSSFADE_SECONDS = float(os.getenv("CROSSFADE_SECONDS", "0.45"))
 FONT_PATH = os.getenv("FONT_PATH", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf")
 WIDTH, HEIGHT, FPS = 1080, 1920, 30
-HEADERS = {
-    "apikey": SERVICE_KEY,
-    "Authorization": f"Bearer {SERVICE_KEY}",
-    "Content-Type": "application/json",
-}
+HEADERS = {"apikey": SERVICE_KEY, "Content-Type": "application/json"}
+# New sb_secret keys are opaque API keys, not JWTs: send them only as apikey.
+# Legacy service_role keys are JWTs and remain valid during the migration period.
+if not SERVICE_KEY.startswith("sb_secret_"):
+    HEADERS["Authorization"] = f"Bearer {SERVICE_KEY}"
 HTTP = requests.Session()
 
 

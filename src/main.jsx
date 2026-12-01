@@ -187,7 +187,8 @@ function App() {
         const { data: signed, error: signedError } = await supabase.storage
           .from(project.output_bucket).createSignedUrl(project.output_path, 60 * 60);
         const { data: thumb } = project.thumbnail_path ? await supabase.storage.from('youtube-thumbnails').createSignedUrl(project.thumbnail_path, 60 * 60) : { data: null };
-        return { ...project, signedUrl: signedError ? '' : signed?.signedUrl || '', thumbnailUrl: thumb?.signedUrl || '', linkError: signedError?.message || '' };
+        const { data: thumbDownload } = project.thumbnail_path ? await supabase.storage.from('youtube-thumbnails').createSignedUrl(project.thumbnail_path, 60 * 60, { download: 'kubangkata-thumbnail.png' }) : { data: null };
+        return { ...project, signedUrl: signedError ? '' : signed?.signedUrl || '', thumbnailUrl: thumb?.signedUrl || '', thumbnailDownloadUrl: thumbDownload?.signedUrl || '', linkError: signedError?.message || '' };
       }));
       if (active) {
         setRenderHistory(projects);
@@ -593,10 +594,11 @@ function App() {
                     <span>{new Date(item.created_at).toLocaleString('id-ID')} {item.output_duration_seconds ? '· ' + formatTime(Number(item.output_duration_seconds)) : ''}</span>
                     {item.render_error && <span className="render-error-text">{item.render_error}</span>}
                     {item.linkError && <span className="render-error-text">Tautan video gagal dibuat: {item.linkError}</span>}
-                    {item.thumbnailUrl && <a className="thumbnail-preview-link" href={item.thumbnailUrl} target="_blank" rel="noreferrer"><img className="thumbnail-preview" src={item.thumbnailUrl} alt="Thumbnail YouTube"/></a>}
+                    {item.thumbnailUrl && <a className="thumbnail-preview-link" href={item.thumbnailUrl} target="_blank" rel="noreferrer"><img className="thumbnail-preview" src={item.thumbnailUrl} alt="Thumbnail Shorts"/></a>}
                   </div>
                   <div className="render-history-actions">
                     {item.signedUrl && <><a className="render-download-button" href={item.signedUrl} target="_blank" rel="noreferrer"><Play size={14}/> Tonton video</a><a className="render-download-button" href={item.signedUrl} download="kubangkata-short.mp4"><Download size={14}/> Download MP4</a></>}
+                    {item.thumbnailDownloadUrl && <a className="render-download-button" href={item.thumbnailDownloadUrl}><Download size={14}/> Download Thumbnail</a>}
                     {item.status === 'completed' && <button className="thumbnail-generate-button" onClick={() => generateThumbnail(item)} disabled={thumbnailBusy === item.id}><Sparkles size={14}/>{thumbnailBusy === item.id ? 'Membuat…' : item.thumbnailUrl ? 'Buat ulang thumbnail' : 'Buat Thumbnail Shorts'}</button>}
                     {item.status !== 'completed' && <span className="queue-pill">{String(item.status || 'UNKNOWN').toUpperCase()}</span>}
                   </div>

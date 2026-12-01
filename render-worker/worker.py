@@ -167,15 +167,46 @@ def wrap_text(text, font, max_width, draw):
     return lines
 
 
+def draw_channel_logo(painter):
+    """Draw the persistent KubangKata channel wordmark at the bottom of each frame."""
+    script_path = "/usr/share/fonts/truetype/dejavu/DejaVuSerifCondensed-Italic.ttf"
+    bold_script_path = "/usr/share/fonts/truetype/dejavu/DejaVuSerifCondensed-BoldItalic.ttf"
+    white_font = ImageFont.truetype(script_path, 78)
+    gold_font = ImageFont.truetype(bold_script_path, 82)
+    first, second = "Kubang", "Kata"
+    first_box = painter.textbbox((0, 0), first, font=white_font)
+    second_box = painter.textbbox((0, 0), second, font=gold_font)
+    feather_space = 92
+    total_width = (first_box[2] - first_box[0]) + (second_box[2] - second_box[0]) + feather_space
+    x = (WIDTH - total_width) // 2
+    y = int(HEIGHT * 0.895)
+    painter.text((x + 3, y + 5), first, font=white_font, fill=(0, 0, 0, 190))
+    painter.text((x, y), first, font=white_font, fill=(255, 255, 255, 255), stroke_width=2, stroke_fill=(25, 20, 18, 210))
+    x += first_box[2] - first_box[0] - 2
+    painter.text((x + 3, y + 5), second, font=gold_font, fill=(0, 0, 0, 190))
+    painter.text((x, y), second, font=gold_font, fill=(255, 190, 35, 255), stroke_width=2, stroke_fill=(55, 35, 8, 230))
+    x += second_box[2] - second_box[0] + 8
+    base_x, base_y = x + 16, y + 73
+    tip_x, tip_y = x + 72, y - 7
+    painter.line((base_x, base_y, tip_x, tip_y), fill=(255, 190, 35, 255), width=5)
+    painter.polygon([(tip_x, tip_y), (tip_x + 12, tip_y - 18), (tip_x + 8, tip_y + 8), (base_x + 4, base_y + 8)], fill=(238, 166, 27, 245))
+    for offset in range(4):
+        start_x = base_x + 9 + offset * 8
+        start_y = base_y - 10 - offset * 10
+        painter.line((start_x, start_y, start_x + 23, start_y - 22), fill=(255, 220, 125, 235), width=2)
+    painter.line((int(WIDTH * 0.30), y + 91, int(WIDTH * 0.70), y + 91), fill=(238, 166, 27, 220), width=3)
+
+
 def make_typewriter_sequence(text, speed_ms, duration, folder):
-    font_size = 64
+    font_size = 72
     probe = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
     draw = ImageDraw.Draw(probe)
+    max_text_width = int(WIDTH * 0.90)
     while font_size > 34:
         font = ImageFont.truetype(FONT_PATH, font_size)
-        lines = wrap_text(text, font, int(WIDTH * 0.84), draw)
-        line_height = int(font_size * 1.38)
-        if len(lines) <= 9 and len(lines) * line_height <= int(HEIGHT * 0.58):
+        lines = wrap_text(text, font, max_text_width, draw)
+        line_height = int(font_size * 1.32)
+        if len(lines) <= 9 and len(lines) * line_height <= int(HEIGHT * 0.48):
             break
         font_size -= 2
     chars_per_stage = len(text)
@@ -185,29 +216,30 @@ def make_typewriter_sequence(text, speed_ms, duration, folder):
     with open(list_path, "w", encoding="utf-8") as listing:
         for count in range(chars_per_stage + 1):
             visible = text[:count]
-            stage_lines = wrap_text(visible, font, int(WIDTH * 0.84), draw) if visible.strip() else []
+            stage_lines = wrap_text(visible, font, max_text_width, draw) if visible.strip() else []
             image = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
             painter = ImageDraw.Draw(image)
-            line_height = int(font_size * 1.38)
+            line_height = int(font_size * 1.32)
             total_height = max(line_height, len(stage_lines) * line_height)
-            y = (HEIGHT - total_height) // 2
+            y = int(HEIGHT * 0.55 - total_height / 2)
             for line in stage_lines:
                 bounds = painter.textbbox((0, 0), line, font=font)
                 x = (WIDTH - (bounds[2] - bounds[0])) // 2
-                painter.text((x + 3, y + 4), line, font=font, fill=(0, 0, 0, 175), stroke_width=2, stroke_fill=(0, 0, 0, 120))
-                painter.text((x, y), line, font=font, fill=(255, 255, 255, 255), stroke_width=1, stroke_fill=(20, 20, 25, 210))
+                painter.text((x + 4, y + 6), line, font=font, fill=(0, 0, 0, 190), stroke_width=13, stroke_fill=(0, 0, 0, 170))
+                painter.text((x, y), line, font=font, fill=(63, 220, 235, 255), stroke_width=10, stroke_fill=(4, 22, 31, 255))
+                painter.text((x, y), line, font=font, fill=(76, 225, 240, 255), stroke_width=2, stroke_fill=(16, 89, 111, 255))
                 y += line_height
+            draw_channel_logo(painter)
             image_path = folder / f"stage_{count:04d}.png"
             image.save(image_path, optimize=True)
-            listing.write(f"file '{image_path.as_posix()}'\n")
+            listing.write(f"file '{image_path.as_posix()}\\n")
             if count < chars_per_stage:
-                listing.write(f"duration {stage_duration:.6f}\n")
-        # Concat demuxer needs a final repeated image to honour the last duration.
+                listing.write(f"duration {stage_duration:.6f}\\n")
         final_path = folder / f"stage_{chars_per_stage:04d}.png"
         hold = max(0.1, duration - typing_duration)
-        listing.write(f"file '{final_path.as_posix()}'\n")
-        listing.write(f"duration {hold:.6f}\n")
-        listing.write(f"file '{final_path.as_posix()}'\n")
+        listing.write(f"file '{final_path.as_posix()}\\n")
+        listing.write(f"duration {hold:.6f}\\n")
+        listing.write(f"file '{final_path.as_posix()}\\n")
     return list_path
 
 

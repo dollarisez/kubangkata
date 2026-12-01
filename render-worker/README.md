@@ -1,31 +1,35 @@
 # KUBANGKATA FFmpeg Render Worker
 
-This worker claims queued jobs from Supabase, downloads private source media, renders a vertical 1080x1920 H.264/AAC MP4, and uploads the result to the private `rendered-videos` bucket.
+This worker claims one queued job from Supabase, downloads private source media, renders a vertical 1080x1920 H.264/AAC MP4, and uploads the result to the private `rendered-videos` bucket.
 
 ## Render behavior
-
 - MP3 duration controls the final output duration (40–60 seconds).
 - The 6.5–9 second MP4 background is repeated with overlapping FFmpeg crossfades.
 - Quote text is drawn in the center and revealed character-by-character at the project's `typing_speed_ms`.
 - Output: 1080x1920, 30 FPS, H.264 video, AAC audio, fast-start MP4.
 - Output object path: `<user_id>/<project_id>.mp4`.
 
-## Deploy to Render (recommended setup)
+## Run without Render or a credit card: GitHub Actions
 
-This repository includes a `render.yaml` Blueprint. Render Background Worker is separate from Cloudflare Pages and is suitable for a long-running FFmpeg process.
+The production setup uses GitHub Actions standard Ubuntu runners. This repository is public, so standard GitHub-hosted runner usage for this repository is free under GitHub's Actions billing rules. This is an on-demand job: a runner starts only when a user clicks **Buat Video**, processes one queued job, then shuts down.
 
-1. Open Render and choose **New → Blueprint**.
-2. Connect the GitHub repository `dollarisez/kubangkata`.
-3. Render reads `render.yaml` and prepares `kubangkata-render-worker`.
-4. When prompted, enter `SUPABASE_SECRET_KEY` using the server-side **Secret key** from Supabase Project Settings → API Keys → Secret keys. Alternatively, set `SUPABASE_SERVICE_ROLE_KEY` to the legacy **service_role** key.
-5. Create the worker and wait for the Docker build and deploy.
-6. Open the worker's logs and confirm: `[KUBANGKATA] FFmpeg worker started`.
+### One-time setup
+1. In GitHub, open **Settings → Secrets and variables → Actions → New repository secret**.
+2. Add `SUPABASE_URL` with value `https://apboubcxbzlymjqswrot.supabase.co`.
+3. Add `SUPABASE_SECRET_KEY` with the server-side Supabase **Secret key**. The legacy `service_role` key is also accepted. Never use a publishable key here.
+4. Create a GitHub fine-grained personal access token for only the `dollarisez/kubangkata` repository. Grant **Actions: Read and write**. No other repository permissions are needed.
+5. In Supabase Dashboard, open **Edge Functions → Secrets** and add `GITHUB_ACTIONS_TOKEN` with the fine-grained token value.
+6. The Supabase Edge Function `dispatch-render` is deployed. It validates the signed-in user's project and queued job before dispatching the workflow.
+7. Confirm the GitHub Actions workflow **KUBANGKATA Render** is enabled in the repository's **Actions** tab.
 
-You can also deploy the Dockerfile on Railway or a VPS. Keep the Docker build context at `render-worker` so `requirements.txt` is available to the Dockerfile.
+### How it works
+1. The website uploads MP3 and MP4 to private Supabase Storage and creates a project plus queued render job.
+2. The website calls the authenticated Supabase Edge Function `dispatch-render`.
+3. The Edge Function checks that the project and job belong to the signed-in user, then asks GitHub to dispatch `.github/workflows/render.yml`.
+4. A GitHub-hosted Ubuntu runner installs FFmpeg, claims one queued job through the atomic Supabase RPC, renders it, uploads the MP4, and exits.
+5. The website polls Supabase and shows progress and the download link when rendering completes.
 
-Do not deploy this as a Cloudflare Pages Function: FFmpeg rendering needs a long-running process, native FFmpeg, and temporary disk space. Never put the secret/service-role key in Vite, Cloudflare Pages, GitHub source, or any browser variable.
-
-The service_role/secret key grants broad project access. Keep it only in the worker's encrypted environment variables and rotate it if it is ever exposed.
+The Supabase secret key is stored only in GitHub Actions secrets. The GitHub token is stored only in Supabase Edge Function secrets. Neither key belongs in the browser or Git repository.
 
 ## Supabase database
 
@@ -35,13 +39,4 @@ The migration has already been applied to the connected Supabase project. It is 
 
 ## Local run
 
-```bash
-cd render-worker
-docker build -t kubangkata-render-worker .
-docker run --rm \
-  -e SUPABASE_URL=https://apboubcxbzlymjqswrot.supabase.co \
-  -e SUPABASE_SECRET_KEY=YOUR_SERVER_SIDE_SECRET \
-  kubangkata-render-worker
-```
-
-Do not commit the secret key. The worker only processes jobs after the database queue function is available.
+Install the dependencies in `render-worker/requirements.txt` and FFmpeg, then run `python run_once.py` with `SUPABASE_URL` and `SUPABASE_SECRET_KEY` set in the environment. Do not commit the secret key. Each invocation processes at most one queued job.

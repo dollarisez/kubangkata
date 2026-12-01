@@ -51,7 +51,7 @@ function App() {
       index += 1;
       setTyped(quote.slice(0, index));
       if (index >= quote.length) window.clearInterval(timer);
-    }, Math.max(18, 120 - typingSpeed));
+    }, Math.max(18, typingSpeed));
     return () => window.clearInterval(timer);
   }, [playing, quote, typingSpeed]);
 
@@ -62,7 +62,7 @@ function App() {
 
   const handleVideo = (file) => {
     if (!file) return;
-    if (!file.type.startsWith('video/')) { setVideoError('Pilih file video MP4.'); return; }
+    if (!file.name.toLowerCase().endsWith('.mp4') && file.type !== 'video/mp4') { setVideoError('Format harus MP4.'); return; }
     if (videoUrl) URL.revokeObjectURL(videoUrl);
     const url = URL.createObjectURL(file);
     setVideoFile(file); setVideoUrl(url); setVideoDuration(null); setVideoError('');
@@ -70,7 +70,7 @@ function App() {
 
   const handleAudio = (file) => {
     if (!file) return;
-    if (!file.type.startsWith('audio/')) { setAudioError('Pilih file audio MP3.'); return; }
+    if (!file.name.toLowerCase().endsWith('.mp3') && file.type !== 'audio/mpeg') { setAudioError('Format harus MP3.'); return; }
     if (audioUrl) URL.revokeObjectURL(audioUrl);
     const url = URL.createObjectURL(file);
     setAudioFile(file); setAudioUrl(url); setAudioDuration(null); setAudioError('');

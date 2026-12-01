@@ -70,3 +70,16 @@
 .render-error-text{color:#f0a3a3!important;white-space:normal;overflow-wrap:anywhere}
 .render-download-button{display:inline-flex!important;align-items:center;gap:6px;width:max-content;margin-top:8px!important;padding:7px 10px;border:1px solid #65c99a55;border-radius:6px;background:#65c99a15;color:#a7edc7!important;text-decoration:none;font-size:9px!important}
 .render-download-button:hover{background:#65c99a28}
+
+
+/* Completed video history */
+.render-history-panel{scroll-margin-top:24px}
+.panel-heading .history-refresh-button{margin-left:auto;border:1px solid #9275ff55;background:#9275ff14;color:#c9beff;border-radius:6px;padding:7px 10px;font-size:9px;white-space:nowrap}
+.render-history-list{display:grid;gap:10px}
+.render-history-item{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:13px;border:1px solid var(--line);border-radius:9px;background:#0d1627}
+.render-history-copy{display:grid;gap:6px;min-width:0}
+.render-history-copy strong{font-size:10px;line-height:1.6;color:#e2e7f1;font-weight:600}
+.render-history-copy>span:not(.saved-quote-category){font-size:8px;color:#8290a7;line-height:1.5;overflow-wrap:anywhere}
+.render-history-actions{display:flex;flex-wrap:wrap;gap:7px;justify-content:flex-end;flex-shrink:0}
+.render-history-actions .render-download-button{margin-top:0!important}
+@media(max-width:560px){.render-history-item{align-items:flex-start;flex-direction:column}.render-history-actions{justify-content:flex-start}.panel-heading .history-refresh-button{padding:6px 8px}}

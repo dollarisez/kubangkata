@@ -6,6 +6,8 @@ import {
   Video, WandSparkles, X, CheckCircle2, AlertCircle, Type, Clock3
 } from 'lucide-react';
 import './styles.css';
+import { supabase } from './lib/supabase';
+import AuthDialog from './AuthDialog.jsx';
 
 const CATEGORIES = ['Kehidupan', 'Renungan', 'Motivasi'];
 const SAMPLE_QUOTE = 'Jangan terlalu sibuk mengejar dunia, sampai lupa kalau cicilan juga mengejar kita.';
@@ -19,6 +21,9 @@ function formatTime(seconds) {
 
 function App() {
   const [activeNav, setActiveNav] = useState('Buat Video');
+  const [session, setSession] = useState(null);
+  const [authOpen, setAuthOpen] = useState(false);
+  const [authNotice, setAuthNotice] = useState('');
   const [category, setCategory] = useState('Kehidupan');
   const [quote, setQuote] = useState(SAMPLE_QUOTE);
   const [typingSpeed, setTypingSpeed] = useState(55);
@@ -37,6 +42,13 @@ function App() {
   const audioRef = useRef(null);
   const videoInputRef = useRef(null);
   const audioInputRef = useRef(null);
+
+  useEffect(() => {
+    if (!supabase) return;
+    supabase.auth.getSession().then(({ data }) => setSession(data.session));
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => setSession(nextSession));
+    return () => listener.subscription.unsubscribe();
+  }, []);
 
   const quoteWords = useMemo(() => quote.trim().length, [quote]);
   const audioValid = audioDuration !== null && audioDuration >= 40 && audioDuration <= 60;
@@ -133,14 +145,14 @@ function App() {
             <p>Ruang produksi kata menjadi cerita.</p>
             <span className="plan-status"><i /> Tahap pengembangan</span>
           </div>
-          <div className="profile-row"><div className="avatar">K</div><div><strong>Kreator</strong><span>Workspace pribadi</span></div><Settings2 size={16} /></div>
+          <div className="profile-row"><div className="avatar">{session?.user?.email?.[0]?.toUpperCase() || "K"}</div><div><strong>{session?.user?.email || "Kreator"}</strong><span>{session ? "Akun terhubung" : "Workspace pribadi"}</span></div><Settings2 size={16} /></div>
         </div>
       </aside>
 
       <main className="main-area">
         <header className="topbar">
           <div className="breadcrumb">Workspace <span>/</span> <b>{activeNav}</b></div>
-          <div className="top-actions"><span className="saved-state"><CheckCircle2 size={14}/> Preview lokal</span><button className="icon-button" title="Pengaturan"><Settings2 size={18}/></button><div className="top-avatar">K</div></div>
+          <div className="top-actions"><span className="saved-state"><CheckCircle2 size={14}/> {session ? "Akun terhubung" : "Preview lokal"}</span>{session ? <><span className="account-email">{session.user.email}</span><button className="auth-top-button" onClick={async () => { await supabase.auth.signOut(); setAuthNotice("Anda sudah keluar dari akun."); }}>Keluar</button></> : <button className="auth-top-button" onClick={() => { setAuthNotice(""); setAuthOpen(true); }}>Masuk / Daftar</button>}<button className="icon-button" title="Pengaturan"><Settings2 size={18}/></button><div className="top-avatar">{session?.user?.email?.[0]?.toUpperCase() || "K"}</div></div>
         </header>
 
         <div className="page-content">
@@ -228,9 +240,11 @@ function App() {
               <div className="output-card"><div className="output-heading"><Sparkles size={16}/><strong>Spesifikasi output</strong></div><div className="output-line"><span>Resolusi</span><b>1080 × 1920</b></div><div className="output-line"><span>Format</span><b>MP4 · H.264</b></div><div className="output-line"><span>Frame rate</span><b>30 FPS</b></div><div className="output-line"><span>Durasi</span><b>{audioDuration ? formatTime(audioDuration) : 'Mengikuti MP3'}</b></div><div className="output-line"><span>Loop video</span><b>Seamless adaptif</b></div><div className="output-line"><span>Audio</span><b>Track kontinu</b></div><div className="output-foot"><Gauge size={14}/> Mesin render akan memvalidasi kualitas loop sebelum ekspor.</div></div>
             </aside>
           </div>
+          {authNotice && <div className="inline-notice">{authNotice}</div>}
           <footer className="footer"><span>© 2026 KUBANGKATA STUDIO</span><span>CREATE SOMETHING MEANINGFUL.</span></footer>
         </div>
       </main>
+      {authOpen && <AuthDialog onClose={() => setAuthOpen(false)} onSuccess={() => { setAuthOpen(false); setAuthNotice("Berhasil masuk. Akun siap digunakan."); }} />}
     </div>
   );
 }

@@ -40,6 +40,9 @@ function App() {
   const [category, setCategory] = useState('Kehidupan');
   const [quote, setQuote] = useState(SAMPLE_QUOTE);
   const [typingSpeed, setTypingSpeed] = useState(55);
+  const [textSize, setTextSize] = useState(72);
+  const [textColor, setTextColor] = useState('cyan');
+  const [textPosition, setTextPosition] = useState('center');
   const [videoFile, setVideoFile] = useState(null);
   const [audioFile, setAudioFile] = useState(null);
   const [videoUrl, setVideoUrl] = useState('');
@@ -286,6 +289,9 @@ function App() {
         music_asset_id: musicAsset.id,
         background_asset_id: backgroundAsset.id,
         typing_speed_ms: typingSpeed,
+        text_size: textSize,
+        text_color: textColor,
+        text_position: textPosition,
         resolution: '1080x1920',
         fps: 30,
         loop_mode: 'seamless_adaptive',
@@ -514,7 +520,22 @@ function App() {
                 <div className="range-row"><label htmlFor="speed">Kecepatan mengetik</label><span>{typingSpeed} ms / huruf</span></div>
                 <input id="speed" className="range-input" type="range" min="25" max="100" step="5" value={typingSpeed} onChange={e => setTypingSpeed(Number(e.target.value))}/>
                 <div className="range-labels"><span>Cepat</span><span>Perlahan</span></div>
-                <div className="setting-chips"><span>Putih + bayangan</span><span>Posisi tengah</span><span>Kursor berkedip</span></div>
+                <div className="range-row"><label htmlFor="text-size">Ukuran huruf</label><span>{textSize} px</span></div>
+                <input id="text-size" className="range-input" type="range" min="42" max="96" step="2" value={textSize} onChange={e => setTextSize(Number(e.target.value))}/>
+                <div className="range-labels"><span>Kecil</span><span>Besar</span></div>
+                <div className="style-control-grid">
+                  <label>Warna teks
+                    <select value={textColor} onChange={e => setTextColor(e.target.value)}>
+                      <option value="cyan">Biru toska</option><option value="white">Putih</option><option value="gold">Emas</option>
+                    </select>
+                  </label>
+                  <label>Posisi teks
+                    <select value={textPosition} onChange={e => setTextPosition(e.target.value)}>
+                      <option value="upper">Atas</option><option value="center">Tengah</option><option value="lower">Bawah</option>
+                    </select>
+                  </label>
+                </div>
+                <div className="setting-chips"><span>Garis tepi gelap</span><span>Bayangan</span><span>Logo channel tetap</span></div>
               </div>
 
               <div className="notice-box"><CheckCircle2 size={17}/><p><strong>Video tersimpan di cloud.</strong> Setelah proses render selesai, hasil MP4 akan muncul otomatis di bagian Hasil Video saya.</p></div>
@@ -529,9 +550,9 @@ function App() {
                   <div className="phone-frame">
                     {videoUrl ? <video ref={videoRef} className="preview-video" src={videoUrl} muted playsInline loop onEnded={() => {}} /> : <div className="preview-placeholder"><div className="placeholder-orb"><Video size={25}/></div><strong>Preview video Anda</strong><span>Unggah video MP4 untuk melihat latar.</span></div>}
                     <div className="video-vignette"/>
-                    <div className="quote-overlay">
+                    <div className="quote-overlay" style={{position:'absolute',left:0,right:0,top:textPosition==='upper'?'34%':textPosition==='lower'?'68%':'54%',transform:'translateY(-50%)'}}>
                       <div className="quote-category">{category.toUpperCase()}</div>
-                      <p>{playing ? typed : quote || 'Kata-kata bijak Anda akan tampil di sini.'}<span className={playing && typed.length < quote.length ? 'type-cursor visible' : 'type-cursor'}>|</span></p>
+                      <p style={{fontSize:`clamp(13px, ${textSize/3.2}px, 32px)`,color:textColor==='gold'?'#ffbe23':textColor==='white'?'#ffffff':'#4ce1f0',WebkitTextStroke:'0.45px #10232b',textShadow:'2px 3px 0 #07121a, 0 3px 9px #000'}}>{playing ? typed : quote || 'Kata-kata bijak Anda akan tampil di sini.'}<span className={playing && typed.length < quote.length ? 'type-cursor visible' : 'type-cursor'}>|</span></p>
                       <div className="quote-brand">KUBANGKATA</div>
                     </div>
                     <div className="phone-bottom"><span>SHORTS PREVIEW</span><span>● ● ●</span></div>

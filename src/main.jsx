@@ -91,8 +91,10 @@ function App() {
   useEffect(() => {
     if (!renderSubmission?.projectId || !session?.user?.id || !supabase) return undefined;
     let active = true;
+    let terminal = false;
     let timer;
     const refreshRenderStatus = async () => {
+      if (terminal) return;
       const [{ data: project, error: projectError }, { data: job, error: jobError }] = await Promise.all([
         supabase.from('video_projects')
           .select('status, output_bucket, output_path, output_duration_seconds, render_error')
@@ -111,6 +113,8 @@ function App() {
       setRenderStatus(status);
       setRenderProgress(Number(job?.progress || 0));
       if (status === 'failed') {
+        terminal = true;
+        window.clearInterval(timer);
         setRenderError(project?.render_error || job?.error_message || 'Render gagal. Periksa log worker.');
         return;
       }
@@ -118,6 +122,8 @@ function App() {
         const { data, error } = await supabase.storage.from(project.output_bucket)
           .createSignedUrl(project.output_path, 60 * 60);
         if (!active) return;
+        terminal = true;
+        window.clearInterval(timer);
         if (error) setRenderError('Video selesai, tetapi tautan unduhan gagal dibuat: ' + error.message);
         else setRenderDownloadUrl(data.signedUrl);
       }

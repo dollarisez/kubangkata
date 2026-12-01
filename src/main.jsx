@@ -29,6 +29,7 @@ function App() {
   const [renderHistory, setRenderHistory] = useState([]);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyError, setHistoryError] = useState('');
+  const [historyRefresh, setHistoryRefresh] = useState(0);
   const [quoteSaving, setQuoteSaving] = useState(false);
   const [renderSubmitting, setRenderSubmitting] = useState(false);
   const [renderSubmission, setRenderSubmission] = useState(null);
@@ -170,7 +171,7 @@ function App() {
     };
     loadRenderHistory();
     return () => { active = false; };
-  }, [session?.user?.id, renderSubmission?.projectId]);
+  }, [session?.user?.id, renderSubmission?.projectId, historyRefresh]);
 
   const quoteWords = useMemo(() => quote.trim().length, [quote]);
   const audioValid = audioDuration !== null && audioDuration >= 40 && audioDuration <= 60;
@@ -484,7 +485,7 @@ function App() {
                 <div className="panel-heading">
                   <div className="step-number"><Film size={16}/></div>
                   <div><h2>Hasil video saya</h2><p>Semua video yang sudah dibuat tersimpan di sini.</p></div>
-                  <button className="history-refresh-button" onClick={() => setRenderSubmission(current => current ? { ...current, projectId: current.projectId } : { projectId: 'refresh-' + Date.now() })}>Muat ulang</button>
+                  <button className="history-refresh-button" onClick={() => setHistoryRefresh(value => value + 1)}>Muat ulang</button>
                 </div>
                 {!session ? <div className="quotes-empty">Masuk ke akun untuk melihat hasil video Anda.</div>
                   : historyLoading ? <div className="quotes-empty">Memuat hasil video…</div>

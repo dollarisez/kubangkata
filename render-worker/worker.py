@@ -201,7 +201,7 @@ def make_typewriter_sequence(text, speed_ms, duration, folder, project):
     font_size = max(42, min(96, int(project.get('text_size') or 72)))
     text_color = project.get('text_color') or 'cyan'
     text_fill = {'cyan': (76, 225, 240, 255), 'white': (255, 255, 255, 255), 'gold': (255, 190, 35, 255)}.get(text_color, (76, 225, 240, 255))
-    text_y = {'upper': 0.34, 'center': 0.55, 'lower': 0.68}.get(project.get('text_position') or 'center', 0.55)
+    text_y = {'upper': 0.34, 'center': 0.55, 'lower': 0.62}.get(project.get('text_position') or 'center', 0.55)
     probe = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
     draw = ImageDraw.Draw(probe)
     max_text_width = int(WIDTH * 0.90)

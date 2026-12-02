@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import {
   AudioLines, Clapperboard, Download, FileAudio, FileVideo, Film, FolderOpen,
   Gauge, LayoutDashboard, Music2, Play, Plus, Settings2, Sparkles, Upload,
-  Video, WandSparkles, X, CheckCircle2, AlertCircle, Type, Clock3
+  Video, WandSparkles, X, CheckCircle2, AlertCircle, Type, Clock3, FolderInput, Pencil, Trash2
 } from 'lucide-react';
 import './styles.css';
 import { supabase } from './lib/supabase';
@@ -37,6 +37,7 @@ function App() {
   const [historyRefresh, setHistoryRefresh] = useState(0);
   const [thumbnailBusy, setThumbnailBusy] = useState('');
   const [thumbnailNotice, setThumbnailNotice] = useState('');
+  const [projectActionBusy, setProjectActionBusy] = useState('');
   const [thumbnailUploadProject, setThumbnailUploadProject] = useState(null);
   const [renderSubmitting, setRenderSubmitting] = useState(false);
   const [renderSubmission, setRenderSubmission] = useState(null);
@@ -141,7 +142,7 @@ function App() {
       setHistoryLoading(true);
       setHistoryError('');
       const { data, error } = await supabase.from('video_projects')
-        .select('id, category, quote_text, status, output_bucket, output_path, output_duration_seconds, created_at, render_error, thumbnail_path')
+        .select('id, category, quote_text, status, output_bucket, output_path, output_duration_seconds, created_at, render_error, thumbnail_path, is_video_ok')
         .eq('user_id', session.user.id)
         .order('created_at', { ascending: false })
         .limit(20);
@@ -453,7 +454,7 @@ function App() {
             <div className="stat-card"><div className="stat-icon amber"><AudioLines size={17}/></div><div><span>EFEK TULISAN</span><strong>Typewriter</strong></div></div>
           </div>
 
-          <div className={`workspace-grid ${activeNav === "Hasil Video" ? "history-mode-hidden" : ""}`}>
+          <div className={`workspace-grid ${activeNav === "Hasil Video" || activeNav === "Video OK" ? "history-mode-hidden" : ""}`}>
             <section className="editor-column">
               <div className="panel" id="quote-editor">
                 <div className="panel-heading"><div className="step-number">01</div><div><h2>Kata-kata bijak</h2><p>Satu video berisi satu kutipan.</p></div><span className="panel-tag">WAJIB</span></div>
@@ -563,7 +564,7 @@ function App() {
           {(activeNav === 'Hasil Video' || activeNav === 'Video OK') && <section className="panel standalone-history" id="render-output">
             <div className="panel-heading">
               <div className="step-number"><Film size={16}/></div>
-              <div><h2>{activeNav === 'Video OK' ? 'Video berhasil' : 'Video hasil saya'}</h2><p>{activeNav === 'Video OK' ? 'Kumpulan video yang berhasil selesai dirender.' : 'Semua riwayat video dan thumbnail YouTube Anda.'}</p></div>
+              <div><h2>{activeNav === 'Video OK' ? 'Video berhasil' : 'Video hasil saya'}</h2><p>{activeNav === 'Video OK' ? 'Video yang Anda pindahkan secara manual ke folder Video OK.' : 'Semua video hasil render. Pindahkan video pilihan Anda ke Video OK.'}</p></div>
               <button className="history-refresh-button" onClick={() => setHistoryRefresh(value => value + 1)}>Muat ulang</button>
             </div>
             <input ref={thumbnailInputRef} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={event => uploadCustomThumbnail(event.target.files?.[0])}/>
@@ -571,8 +572,8 @@ function App() {
             {!session ? <div className="quotes-empty">Masuk ke akun untuk melihat hasil video Anda.</div>
               : historyLoading ? <div className="quotes-empty">Memuat hasil video…</div>
               : historyError ? <div className="quotes-empty">{historyError}</div>
-              : (activeNav === 'Video OK' ? renderHistory.filter(item => item.status === 'completed') : renderHistory).length === 0 ? <div className="quotes-empty">{activeNav === 'Video OK' ? 'Belum ada video yang berhasil dirender.' : 'Belum ada video yang dibuat.'}</div>
-              : <div className="render-history-grid">{(activeNav === 'Video OK' ? renderHistory.filter(item => item.status === 'completed') : renderHistory).map(item => <article className="video-result-card" key={item.id}>
+              : (activeNav === 'Video OK' ? renderHistory.filter(item => item.is_video_ok) : renderHistory.filter(item => !item.is_video_ok)).length === 0 ? <div className="quotes-empty">{activeNav === 'Video OK' ? 'Belum ada video yang dipindahkan ke sini.' : 'Belum ada video di Hasil Video.'}</div>
+              : <div className="render-history-grid">{(activeNav === 'Video OK' ? renderHistory.filter(item => item.status === 'completed') : renderHistory.filter(item => !item.is_video_ok)).map(item => <article className="video-result-card" key={item.id}>
                   <a className="video-result-cover" href={item.signedUrl || undefined} target={item.signedUrl ? "_blank" : undefined} rel="noreferrer" aria-label="Tonton video">
                     {item.thumbnailUrl
                       ? <img src={item.thumbnailUrl} alt="Thumbnail video Shorts"/>

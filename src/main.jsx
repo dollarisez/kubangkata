@@ -170,6 +170,55 @@ function App() {
     return () => { active = false; };
   }, [session?.user?.id, renderSubmission?.projectId, historyRefresh]);
 
+  const moveProject = async (project, toVideoOk) => {
+    if (!session?.user?.id || !supabase) return;
+    setProjectActionBusy(project.id);
+    setThumbnailNotice('');
+    try {
+      const { data, error } = await supabase.from('video_projects').update({ is_video_ok: toVideoOk }).eq('id', project.id).eq('user_id', session.user.id).select('id').maybeSingle();
+      if (error || !data) throw new Error(error?.message || 'Video tidak dapat dipindahkan.');
+      setThumbnailNotice(toVideoOk ? 'Video dipindahkan ke Video OK.' : 'Video dikembalikan ke Hasil Video.');
+      setHistoryRefresh(value => value + 1);
+    } catch (error) { setThumbnailNotice('Gagal memindahkan video: ' + (error.message || 'Kesalahan tidak diketahui.')); }
+    finally { setProjectActionBusy(''); }
+  };
+
+  const editProject = async (project) => {
+    if (!session?.user?.id || !supabase) return;
+    const nextQuote = window.prompt('Edit kata-kata video:', project.quote_text || '');
+    if (nextQuote === null) return;
+    const cleanQuote = nextQuote.trim();
+    if (!cleanQuote || cleanQuote.length > 1000) { setThumbnailNotice('Kata-kata harus berisi 1–1000 karakter.'); return; }
+    const nextCategory = window.prompt('Kategori (Kehidupan / Renungan / Motivasi):', project.category || 'Kehidupan');
+    if (nextCategory === null) return;
+    const cleanCategory = nextCategory.trim();
+    if (!['Kehidupan', 'Renungan', 'Motivasi'].includes(cleanCategory)) { setThumbnailNotice('Kategori tidak valid.'); return; }
+    setProjectActionBusy(project.id);
+    setThumbnailNotice('');
+    try {
+      const { data, error } = await supabase.from('video_projects').update({ quote_text: cleanQuote, category: cleanCategory }).eq('id', project.id).eq('user_id', session.user.id).select('id').maybeSingle();
+      if (error || !data) throw new Error(error?.message || 'Video tidak dapat diedit.');
+      setThumbnailNotice('Informasi video berhasil diperbarui.');
+      setHistoryRefresh(value => value + 1);
+    } catch (error) { setThumbnailNotice('Gagal mengedit video: ' + (error.message || 'Kesalahan tidak diketahui.')); }
+    finally { setProjectActionBusy(''); }
+  };
+
+  const deleteProject = async (project) => {
+    if (!session?.user?.id || !supabase) return;
+    if (!window.confirm('Hapus video ini secara permanen? File MP4 dan thumbnail terkait juga akan dihapus.')) return;
+    setProjectActionBusy(project.id);
+    setThumbnailNotice('');
+    try {
+      const { error } = await supabase.from('video_projects').delete().eq('id', project.id).eq('user_id', session.user.id);
+      if (error) throw new Error(error.message);
+      if (project.output_path && project.output_bucket) await supabase.storage.from(project.output_bucket).remove([project.output_path]);
+      if (project.thumbnail_path) await supabase.storage.from('youtube-thumbnails').remove([project.thumbnail_path]);
+      setThumbnailNotice('Video berhasil dihapus.');
+      setHistoryRefresh(value => value + 1);
+    } catch (error) { setThumbnailNotice('Gagal menghapus video: ' + (error.message || 'Kesalahan tidak diketahui.')); }
+    finally { setProjectActionBusy(''); }
+  };
   const generateThumbnail = async (project) => {
     if (!session?.user?.id) { setAuthOpen(true); return; }
     setThumbnailBusy(project.id); setThumbnailNotice('');
@@ -592,6 +641,9 @@ function App() {
                       <div className="video-result-menu-pop">
                         {item.signedUrl && <><a href={item.signedUrl} target="_blank" rel="noreferrer"><Play size={13}/> Tonton Video</a><a href={item.signedUrl} download="kubangkata-short.mp4"><Download size={13}/> Download MP4</a></>}
                         {item.thumbnailDownloadUrl && <a href={item.thumbnailDownloadUrl}><Download size={13}/> Download Thumbnail</a>}
+                        <button onClick={() => moveProject(item, !item.is_video_ok)} disabled={projectActionBusy === item.id}><FolderInput size={13}/>{projectActionBusy === item.id ? 'Memproses…' : item.is_video_ok ? 'Kembalikan ke Hasil Video' : 'Pindah ke Video OK'}</button>
+                        <button onClick={() => editProject(item)} disabled={projectActionBusy === item.id}><Pencil size={13}/> Edit</button>
+                        <button onClick={() => deleteProject(item)} disabled={projectActionBusy === item.id}><Trash2 size={13}/> Hapus</button>
                         <button onClick={() => openThumbnailUpload(item)} disabled={thumbnailBusy === item.id}><Upload size={13}/>{thumbnailBusy === item.id ? 'Mengunggah…' : 'Upload Thumbnail'}</button>
                         {item.status === 'completed' && <button onClick={() => generateThumbnail(item)} disabled={thumbnailBusy === item.id}><Sparkles size={13}/>{thumbnailBusy === item.id ? 'Membuat…' : item.thumbnailUrl ? 'Buat ulang Thumbnail' : 'Buat Thumbnail Shorts'}</button>}
                         {item.status !== 'completed' && <span className="video-result-menu-status">{String(item.status || 'UNKNOWN').toUpperCase()}</span>}

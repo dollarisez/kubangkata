@@ -6,6 +6,15 @@ const corsHeaders = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
+async function adminStorageDownload(baseUrl: string, serviceKey: string, path: string): Promise<{data: Uint8Array | null; error: string | null}> {
+  const encoded = path.split("/").map(encodeURIComponent).join("/");
+  const response = await fetch(`${baseUrl}/storage/v1/object/youtube-thumbnails/${encoded}`, {
+    headers: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` },
+  });
+  if (!response.ok) return { data: null, error: await response.text() };
+  return { data: new Uint8Array(await response.arrayBuffer()), error: null };
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
@@ -113,16 +122,23 @@ Deno.serve(async (req) => {
       "Add a small elegant channel signature reading KUBANGKATA. Keep headline and logo within generous safe margins. No extra words, no watermark, no mockup, no border.",
       "Use a clear focal point, professional art direction, strong headline contrast, and legibility at phone size."
     ].join("\\n");
-    const imageResponse = await fetch("https://api.openai.com/v1/images/generations", {
+    // Gunakan frame dari video final sebagai gambar referensi wajib.
+    const referencePath = `${authData.user.id}/${project.id}-reference.jpg`;
+    const { data: referenceImage, error: referenceError } = await adminStorageDownload(supabaseUrl, serviceKey, referencePath);
+    if (referenceError || !referenceImage) {
+      return json({ error: "Referensi frame video belum tersedia. Video ini perlu dirender ulang agar thumbnail dapat mengikuti adegan aslinya." }, 409);
+    }
+    const editForm = new FormData();
+    editForm.append("model", "gpt-image-2");
+    editForm.append("prompt", prompt + "\\n\\nCRITICAL IMAGE EDIT INSTRUCTION: This supplied image is the actual frame from the user's finished video. Preserve the exact same scene, people, objects, clothing, environment, camera viewpoint, and action. Do not replace the scene or invent a different setting. You may improve crop, lighting, clarity, and graphic treatment only. Remove any pre-existing subtitles, quote text, or text overlays from the reference image, then add only the specified headline and KUBANGKATA signature. The finished thumbnail must unmistakably depict the same video scene.");
+    editForm.append("size", "1024x1536");
+    editForm.append("quality", "medium");
+    editForm.append("output_format", "png");
+    editForm.append("image", new File([referenceImage], "video-reference.jpg", { type: "image/jpeg" }));
+    const imageResponse = await fetch("https://api.openai.com/v1/images/edits", {
       method: "POST",
-      headers: { Authorization: `Bearer ${openAiKey}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model: "gpt-image-2",
-        prompt,
-        size: "1152x2048",
-        quality: "medium",
-        output_format: "png",
-      }),
+      headers: { Authorization: `Bearer ${openAiKey}` },
+      body: editForm,
     });
     const imageResult = await imageResponse.json();
     if (!imageResponse.ok) {
@@ -134,6 +150,7 @@ Deno.serve(async (req) => {
 
     const binary = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
     const path = `${authData.user.id}/${project.id}.png`;
+
     const admin = createClient(supabaseUrl, serviceKey, {
       auth: { persistSession: false, autoRefreshToken: false },
     });

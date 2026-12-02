@@ -8,6 +8,7 @@ import {
 import './styles.css';
 import { supabase } from './lib/supabase';
 import AuthDialog from './AuthDialog.jsx';
+import kubangkataLogo from '../render-worker/assets/kubangkata-logo.png';
 
 const CATEGORIES = ['Kehidupan', 'Renungan', 'Motivasi'];
 const SAMPLE_QUOTE = 'Jangan terlalu sibuk mengejar dunia, sampai lupa kalau cicilan juga mengejar kita.';
@@ -546,8 +547,7 @@ function App() {
     <div className="app-shell">
       <aside className="sidebar">
         <div className="brand">
-          <div className="brand-mark"><Sparkles size={20} /></div>
-          <div><strong>KUBANGKATA</strong><span>SHORTS STUDIO</span></div>
+          <img className="brand-logo" src={kubangkataLogo} alt="KUBANGKATA" />
         </div>
         <div className="workspace-label">WORKSPACE</div>
         <nav>

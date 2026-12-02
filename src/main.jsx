@@ -27,12 +27,15 @@ function formatTime(seconds) {
 }
 
 function App() {
-  const [activeNav, setActiveNav] = useState('Buat Video');
+  const [activeNav, setActiveNav] = useState('Dashboard');
   const [historyCategory, setHistoryCategory] = useState('Semua');
   const [session, setSession] = useState(null);
   const [authOpen, setAuthOpen] = useState(false);
   const [authNotice, setAuthNotice] = useState('');
   const [renderHistory, setRenderHistory] = useState([]);
+  const [dashboardRows, setDashboardRows] = useState([]);
+  const [dashboardLoading, setDashboardLoading] = useState(false);
+  const [dashboardError, setDashboardError] = useState('');
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyError, setHistoryError] = useState('');
   const [historyRefresh, setHistoryRefresh] = useState(0);
@@ -170,6 +173,43 @@ function App() {
     loadRenderHistory();
     return () => { active = false; };
   }, [session?.user?.id, renderSubmission?.projectId, historyRefresh]);
+
+  useEffect(() => {
+    let active = true;
+    const loadDashboard = async () => {
+      if (!session?.user?.id || !supabase) {
+        setDashboardRows([]);
+        setDashboardLoading(false);
+        return;
+      }
+      setDashboardLoading(true);
+      setDashboardError('');
+      try {
+        const allRows = [];
+        const pageSize = 1000;
+        for (let offset = 0; ; offset += pageSize) {
+          const { data, error } = await supabase.from('video_projects')
+            .select('id, category, quote_text, status, created_at, is_video_ok, thumbnail_path, thumbnail_usage, thumbnail_cost_usd, thumbnail_generated_at')
+            .eq('user_id', session.user.id)
+            .order('created_at', { ascending: false })
+            .range(offset, offset + pageSize - 1);
+          if (error) throw error;
+          allRows.push(...(data || []));
+          if (!data || data.length < pageSize) break;
+        }
+        if (active) setDashboardRows(allRows);
+      } catch (error) {
+        if (active) {
+          setDashboardError('Gagal memuat ringkasan dashboard: ' + (error.message || 'Kesalahan tidak diketahui.'));
+          setDashboardRows([]);
+        }
+      } finally {
+        if (active) setDashboardLoading(false);
+      }
+    };
+    loadDashboard();
+    return () => { active = false; };
+  }, [session?.user?.id, historyRefresh, renderSubmission?.projectId]);
 
   const moveProject = async (project, toVideoOk) => {
     if (!session?.user?.id || !supabase) return;
@@ -498,7 +538,7 @@ function App() {
             <button key={label} className={`nav-item ${activeNav === label ? 'active' : ''}`} onClick={() => {
               setActiveNav(label);
               const targets = {
-                'Dashboard': 'page-top',
+                'Dashboard': 'dashboard-overview',
                 'Buat Video': 'quote-editor',
                 'Hasil Video': 'render-output',
                 'Video OK': 'render-output'
@@ -531,17 +571,408 @@ function App() {
 
         <div className="page-content" id="page-top">
           <section className="page-heading">
-            <div><div className="eyebrow"><span className="eyebrow-line"/> WORKSPACE / {activeNav.toUpperCase()}</div><h1>{activeNav === 'Hasil Video' ? <>Hasil video <em>Anda.</em></> : activeNav === 'Buat Video' ? <>Buat video <em>bermakna.</em></> : <>{activeNav} <em>KubangKata.</em></>}</h1><p>{activeNav === 'Hasil Video' ? 'Semua video yang selesai dibuat dan thumbnail YouTube Anda.' : activeNav === 'Buat Video' ? 'Ubah satu kata-kata bijak menjadi YouTube Shorts dengan sentuhan sinematik.' : 'Kelola workspace kreator KubangKata.'}</p></div>
+            <div><div className="eyebrow"><span className="eyebrow-line"/> WORKSPACE / {activeNav.toUpperCase()}</div><h1>{activeNav === 'Dashboard' ? <>Ringkasan <em>studio Anda.</em></> : activeNav === 'Hasil Video' ? <>Hasil video <em>Anda.</em></> : activeNav === 'Buat Video' ? <>Buat video <em>bermakna.</em></> : <>{activeNav} <em>KubangKata.</em></>}</h1><p>{activeNav === 'Dashboard' ? 'Pantau produksi Shorts dan pemakaian AI thumbnail dalam satu tempat.' : activeNav === 'Hasil Video' ? 'Semua video yang selesai dibuat dan thumbnail YouTube Anda.' : activeNav === 'Buat Video' ? 'Ubah satu kata-kata bijak menjadi YouTube Shorts dengan sentuhan sinematik.' : activeNav === 'Video OK' ? 'Kumpulan video pilihan yang sudah Anda tandai.' : 'Kelola workspace kreator KubangKata.'}</p></div>
             {activeNav === 'Buat Video' && <button className="button-quiet" onClick={resetProject}><Plus size={16}/> Proyek baru</button>}
           </section>
 
-          <div className={`stats-row ${activeNav === "Hasil Video" || activeNav === "Video OK" ? "history-mode-hidden" : ""}`}>
+          {activeNav === 'Dashboard' && <section className="dashboard-overview" id="dashboard-overview">
+            {!session ? <div className="panel dashboard-login"><div className="dashboard-card-icon"><LayoutDashboard size={20}/></div><h2>Dashboard kreator</h2><p>Masuk ke akun untuk melihat statistik video, token AI, dan estimasi biaya thumbnail Anda.</p><button className="button-primary" onClick={() => { setAuthNotice(''); setAuthOpen(true); }}>Masuk / Daftar</button></div>
+              : <>
+                {(() => {
+                  const total = dashboardRows.length;
+                  const completed = dashboardRows.filter(row => row.status === 'completed').length;
+                  const videoOk = dashboardRows.filter(row => row.is_video_ok).length;
+                  const thumbnailCount = dashboardRows.filter(row => row.thumbnail_generated_at || row.thumbnail_usage).length;
+                  const tokenText = dashboardRows.reduce((sum, row) => sum + Number(row.thumbnail_usage?.text_total_tokens || 0), 0);
+                  const tokenImage = dashboardRows.reduce((sum, row) => sum + Number(row.thumbnail_usage?.image_total_tokens || 0), 0);
+                  const tokenTotal = dashboardRows.reduce((sum, row) => sum + Number(row.thumbnail_usage?.total_tokens || 0), 0);
+                  const cost = dashboardRows.reduce((sum, row) => sum + Number(row.thumbnail_cost_usd || row.thumbnail_usage?.estimated_cost_usd || 0), 0);
+                  const recent = dashboardRows.slice(0, 5);
+                  return <>
+                    <div className="dashboard-stat-grid">
+                      <article className="dashboard-stat-card"><span>TOTAL PROYEK</span><strong>{dashboardLoading ? '—' : total.toLocaleString('id-ID')}</strong><small>Semua proyek video</small><i className="dashboard-stat-icon purple"><Clapperboard size={18}/></i></article>
+                      <article className="dashboard-stat-card"><span>VIDEO SELESAI</span><strong>{dashboardLoading ? '—' : completed.toLocaleString('id-ID')}</strong><small>Render berhasil</small><i className="dashboard-stat-icon green"><CheckCircle2 size={18}/></i></article>
+                      <article className="dashboard-stat-card"><span>VIDEO OK</span><strong>{dashboardLoading ? '—' : videoOk.toLocaleString('id-ID')}</strong><small>Video pilihan Anda</small><i className="dashboard-stat-icon blue"><Film size={18}/></i></article>
+                      <article className="dashboard-stat-card"><span>THUMBNAIL AI</span><strong>{dashboardLoading ? '—' : thumbnailCount.toLocaleString('id-ID')}</strong><small>Thumbnail dibuat dengan AI</small><i className="dashboard-stat-icon amber"><Sparkles size={18}/></i></article>
+                    </div>
+                    <div className="dashboard-usage-grid">
+                      <article className="panel dashboard-usage-card">
+                        <div className="dashboard-panel-heading"><div><span className="eyebrow">OPENAI API USAGE</span><h2>Pemakaian token AI</h2></div><span className="dashboard-live-tag">THUMBNAIL</span></div>
+                        <div className="dashboard-token-total">{dashboardLoading ? '—' : tokenTotal.toLocaleString('id-ID')} <small>total token</small></div>
+                        <div className="dashboard-token-breakdown"><div><span>GPT-4.1-mini · teks</span><strong>{dashboardLoading ? '—' : tokenText.toLocaleString('id-ID')}</strong></div><div><span>GPT-Image-2 · gambar</span><strong>{dashboardLoading ? '—' : tokenImage.toLocaleString('id-ID')}</strong></div></div>
+                        <div className="dashboard-cost-row"><span>Estimasi total biaya API</span><strong>{dashboardLoading ? '—' : 'US
             <div className="stat-card"><div className="stat-icon purple"><Clapperboard size={17}/></div><div><span>FORMAT OUTPUT</span><strong>Shorts 9:16</strong></div></div>
             <div className="stat-card"><div className="stat-icon blue"><Clock3 size={17}/></div><div><span>DURASI MUSIK</span><strong>40–60 detik</strong></div></div>
             <div className="stat-card"><div className="stat-icon amber"><AudioLines size={17}/></div><div><span>EFEK TULISAN</span><strong>Typewriter</strong></div></div>
           </div>
 
-          <div className={`workspace-grid ${activeNav === "Hasil Video" || activeNav === "Video OK" ? "history-mode-hidden" : ""}`}>
+          <div className={`workspace-grid ${activeNav !== "Buat Video" ? "history-mode-hidden" : ""}`}>
+            <section className="editor-column">
+              <div className="panel" id="quote-editor">
+                <div className="panel-heading"><div className="step-number">01</div><div><h2>Kata-kata bijak</h2><p>Satu video berisi satu kutipan.</p></div><span className="panel-tag">WAJIB</span></div>
+                <label className="field-label">KATEGORI KONTEN</label>
+                <div className="category-tabs">{CATEGORIES.map(item => <button key={item} className={category === item ? 'selected' : ''} onClick={() => setCategory(item)}>{item}</button>)}</div>
+                <label className="field-label quote-label" htmlFor="quote">TULIS KATA-KATA ANDA <span>{quote.length}/500</span></label>
+                <textarea id="quote" maxLength={500} value={quote} onChange={e => setQuote(e.target.value)} placeholder="Tuliskan satu kata-kata bijak di sini..." />
+                <div className="field-foot"><span>{quoteWords} karakter</span><span>Disarankan 80–180 karakter</span></div>
+                </div>
+
+              <div className="panel" id="media-upload">
+                <div className="panel-heading"><div className="step-number">02</div><div><h2>Media & musik</h2><p>Unggah aset yang akan dirangkai.</p></div><span className="panel-tag">MP3 + MP4</span></div>
+                <div className="upload-grid">
+                  <div className="upload-block">
+                    <div className="upload-title"><div className="upload-icon video"><FileVideo size={17}/></div><div><strong>Video latar</strong><span>MP4 · sekitar 7–8 detik</span></div></div>
+                    <input ref={videoInputRef} type="file" accept="video/mp4,video/*" hidden onChange={e => handleVideo(e.target.files?.[0])}/>
+                    <button className={`dropzone ${videoFile ? 'has-file' : ''}`} onClick={() => videoInputRef.current?.click()}>
+                      {videoFile ? <><CheckCircle2 size={20}/><strong>{videoFile.name}</strong><span>{videoDuration ? `${videoDuration.toFixed(1)} detik` : 'Memeriksa durasi…'}</span></> : <><Upload size={20}/><strong>Pilih video MP4</strong><span>atau klik untuk menelusuri file</span></>}
+                    </button>
+                    {videoError && <div className="validation error"><AlertCircle size={13}/>{videoError}</div>}
+                    {videoDuration !== null && <div className={`validation ${videoValid ? 'success' : 'error'}`}>{videoValid ? <CheckCircle2 size={13}/> : <AlertCircle size={13}/>}Durasi {videoDuration.toFixed(1)} detik {videoValid ? 'sesuai' : 'di luar rentang yang disarankan'}</div>}
+                  </div>
+                  <div className="upload-block">
+                    <div className="upload-title"><div className="upload-icon audio"><FileAudio size={17}/></div><div><strong>Musik latar</strong><span>MP3 · 40–60 detik</span></div></div>
+                    <input ref={audioInputRef} type="file" accept="audio/mpeg,audio/mp3,audio/*" hidden onChange={e => handleAudio(e.target.files?.[0])}/>
+                    <button className={`dropzone ${audioFile ? 'has-file' : ''}`} onClick={() => audioInputRef.current?.click()}>
+                      {audioFile ? <><CheckCircle2 size={20}/><strong>{audioFile.name}</strong><span>{audioDuration ? formatTime(audioDuration) : 'Memeriksa durasi…'}</span></> : <><Upload size={20}/><strong>Pilih musik MP3</strong><span>atau klik untuk menelusuri file</span></>}
+                    </button>
+                    {audioError && <div className="validation error"><AlertCircle size={13}/>{audioError}</div>}
+                    {audioDuration !== null && <div className={`validation ${audioValid ? 'success' : 'error'}`}>{audioValid ? <CheckCircle2 size={13}/> : <AlertCircle size={13}/>}Durasi {formatTime(audioDuration)} {audioValid ? 'sesuai' : 'harus 40–60 detik'}</div>}
+                  </div>
+                </div>
+                {videoUrl && <video className="hidden-probe" src={videoUrl} muted playsInline onLoadedMetadata={e => setVideoDuration(e.currentTarget.duration)} />}
+                {audioUrl && <audio ref={audioRef} className="hidden-probe" src={audioUrl} onLoadedMetadata={e => setAudioDuration(e.currentTarget.duration)} onEnded={() => { setPlaying(false); if (videoRef.current) videoRef.current.pause(); }} />}
+                <div className="render-action-row">
+                  <div><strong>Siap membuat video?</strong><span>MP3 menentukan durasi akhir. Video latar akan diulang oleh mesin render.</span></div>
+                  <button className="button-primary render-button" onClick={createVideoProject} disabled={renderSubmitting || !session}>
+                    <Clapperboard size={16}/>{renderSubmitting ? 'Mengunggah & membuat…' : 'Buat Video'}
+                  </button>
+                </div>
+                {!session && <div className="render-hint">Masuk ke akun untuk mengunggah media dan membuat proyek video.</div>}
+                {renderSubmission && <div className="render-queue-card">
+                  <div className="render-queue-icon">{renderStatus === 'completed' ? <CheckCircle2 size={17}/> : renderStatus === 'failed' ? <AlertCircle size={17}/> : <Clock3 size={17}/>}</div>
+                  <div className="render-queue-details">
+                    <strong>{renderStatus === 'completed' ? 'Video berhasil dirender' : renderStatus === 'failed' ? 'Render video gagal' : renderStatus === 'rendering' ? 'Sedang membuat video' : 'Proyek masuk antrean'}</strong>
+                    <span>ID proyek: {renderSubmission.projectId}</span>
+                    <span>Status: {renderStatus.toUpperCase()} · {renderProgress}%</span>
+                    {renderError && <span className="render-error-text">{renderError}</span>}
+                    {renderDownloadUrl && <a className="render-download-button" href={renderDownloadUrl} target="_blank" rel="noreferrer"><Download size={14}/> Unduh MP4 hasil render</a>}
+                  </div>
+                  <span className="queue-pill">{renderStatus.toUpperCase()}</span>
+                  <div className="render-progress-track"><i style={{ width: `${renderProgress}%` }}/></div>
+                </div>}
+              </div>
+
+              <div className="panel" id="text-settings">
+                <div className="panel-heading"><div className="step-number">03</div><div><h2>Gaya tulisan</h2><p>Atur karakter teks yang tampil di video.</p></div></div>
+                <div className="style-preview"><div className="style-preview-icon"><Type size={19}/></div><div><strong>Mesin ketik · Typewriter</strong><span>Huruf muncul satu per satu, lalu tetap tampil sampai musik selesai.</span></div><span className="active-pill">AKTIF</span></div>
+                <div className="range-row"><label htmlFor="speed">Kecepatan mengetik</label><span>{typingSpeed} ms / huruf</span></div>
+                <input id="speed" className="range-input" type="range" min="25" max="100" step="5" value={typingSpeed} onChange={e => setTypingSpeed(Number(e.target.value))}/>
+                <div className="range-labels"><span>Cepat</span><span>Perlahan</span></div>
+                <div className="range-row"><label htmlFor="text-size">Ukuran huruf</label><span>{textSize} px</span></div>
+                <input id="text-size" className="range-input" type="range" min="42" max="96" step="2" value={textSize} onChange={e => setTextSize(Number(e.target.value))}/>
+                <div className="range-labels"><span>Kecil</span><span>Besar</span></div>
+                <div className="style-control-grid">
+                  <label>Warna teks
+                    <select value={textColor} onChange={e => setTextColor(e.target.value)}>
+                      <option value="cyan">Biru toska</option><option value="white">Putih</option><option value="gold">Emas</option>
+                    </select>
+                  </label>
+                  <label>Posisi teks
+                    <select value={textPosition} onChange={e => setTextPosition(e.target.value)}>
+                      <option value="upper">Atas</option><option value="center">Tengah</option><option value="lower">Bawah</option>
+                    </select>
+                  </label>
+                </div>
+                <div className="setting-chips"><span>Garis tepi gelap</span><span>Bayangan</span><span>Logo channel tetap</span></div>
+              </div>
+
+              <div className="notice-box"><CheckCircle2 size={17}/><p><strong>Video tersimpan di cloud.</strong> Setelah proses render selesai, hasil MP4 akan muncul otomatis di bagian Hasil Video saya.</p></div>
+              {notice && <div className="inline-notice">{notice}</div>}
+              <div className="form-actions"><button className="button-secondary" onClick={stopPreview}>Hentikan preview</button><button className="button-primary" onClick={startPreview}><Play size={16} fill="currentColor"/> Preview video</button></div>
+            </section>
+
+            <aside className="preview-column">
+              <div className="preview-panel">
+                <div className="preview-header"><div><span className="eyebrow">LIVE PREVIEW</span><h2>Tampilan video</h2></div><span className="ratio-badge">9:16</span></div>
+                <div className="phone-stage">
+                  <div className="phone-frame">
+                    {videoUrl ? <video ref={videoRef} className="preview-video" src={videoUrl} muted playsInline loop onEnded={() => {}} /> : <div className="preview-placeholder"><div className="placeholder-orb"><Video size={25}/></div><strong>Preview video Anda</strong><span>Unggah video MP4 untuk melihat latar.</span></div>}
+                    <div className="video-vignette"/>
+                    <div className="quote-overlay" style={{position:'absolute',left:0,right:0,top:textPosition==='upper'?'34%':textPosition==='lower'?'64%':'54%',transform:'translateY(-50%)'}}>
+                      <div className="quote-category">{category.toUpperCase()}</div>
+                      <p style={{fontSize:`clamp(13px, ${textSize/3.2}px, 32px)`,color:textColor==='gold'?'#ffbe23':textColor==='white'?'#ffffff':'#4ce1f0',WebkitTextStroke:'0.45px #10232b',textShadow:'2px 3px 0 #07121a, 0 3px 9px #000'}}>{playing ? typed : quote || 'Kata-kata bijak Anda akan tampil di sini.'}<span className={playing && typed.length < quote.length ? 'type-cursor visible' : 'type-cursor'}>|</span></p>
+                      <div className="quote-brand"><span>Kubang</span><strong>Kata</strong><i>✒</i></div>
+                    </div>
+                    <div className="phone-bottom"><span>SHORTS PREVIEW</span><span>● ● ●</span></div>
+                  </div>
+                </div>
+                <div className="preview-controls"><button className={playing ? 'control-playing' : ''} onClick={playing ? stopPreview : startPreview}><Play size={15} fill="currentColor"/>{playing ? 'Sedang preview' : 'Putar preview'}</button><span><span className="live-dot"/> {playing ? 'LIVE' : 'SIAP'}</span></div>
+                <div className="preview-audio">{audioUrl ? <><Music2 size={15}/><div><strong>{audioFile?.name}</strong><span>{audioDuration ? formatTime(audioDuration) : 'Membaca durasi'}</span></div></> : <><Music2 size={15}/><div><strong>Belum ada musik</strong><span>Unggah MP3 untuk preview penuh</span></div></>}</div>
+              </div>
+
+              <div className="output-card"><div className="output-heading"><Sparkles size={16}/><strong>Spesifikasi output</strong></div><div className="output-line"><span>Resolusi</span><b>1080 × 1920</b></div><div className="output-line"><span>Format</span><b>MP4 · H.264</b></div><div className="output-line"><span>Frame rate</span><b>30 FPS</b></div><div className="output-line"><span>Durasi</span><b>{audioDuration ? formatTime(audioDuration) : 'Mengikuti MP3'}</b></div><div className="output-line"><span>Loop video</span><b>Seamless adaptif</b></div><div className="output-line"><span>Audio</span><b>Track kontinu</b></div><div className="output-foot"><Gauge size={14}/> Mesin render akan memvalidasi kualitas loop sebelum ekspor.</div></div>
+            </aside>
+          </div>
+          {(activeNav === 'Hasil Video' || activeNav === 'Video OK') && <section className="panel standalone-history" id="render-output">
+            <div className="panel-heading">
+              <div className="step-number"><Film size={16}/></div>
+              <div><h2>{activeNav === 'Video OK' ? 'Video OK' : 'Video hasil saya'}</h2><p>{activeNav === 'Video OK' ? 'Video yang Anda pindahkan secara manual ke folder Video OK.' : 'Semua video hasil render. Pindahkan video pilihan Anda ke Video OK.'}</p></div>
+              <button className="history-refresh-button" onClick={() => setHistoryRefresh(value => value + 1)}>Muat ulang</button>
+            </div>
+            {activeNav === 'Hasil Video' && <div className="history-category-tabs" role="tablist" aria-label="Filter kategori video">
+              {['Semua', 'Kehidupan', 'Renungan', 'Motivasi'].map(category => <button key={category} type="button" role="tab" aria-selected={historyCategory === category} className={historyCategory === category ? 'active' : ''} onClick={() => setHistoryCategory(category)}>{category}</button>)}
+            </div>}
+            <input ref={thumbnailInputRef} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={event => uploadCustomThumbnail(event.target.files?.[0])}/>
+            {thumbnailNotice && <div className="inline-notice thumbnail-notice">{thumbnailNotice}</div>}
+            {!session ? <div className="quotes-empty">Masuk ke akun untuk melihat hasil video Anda.</div>
+              : historyLoading ? <div className="quotes-empty">Memuat hasil video…</div>
+              : historyError ? <div className="quotes-empty">{historyError}</div>
+              : (activeNav === 'Video OK' ? renderHistory.filter(item => item.is_video_ok) : renderHistory.filter(item => !item.is_video_ok)).filter(item => activeNav !== 'Hasil Video' || historyCategory === 'Semua' || item.category === historyCategory).length === 0 ? <div className="quotes-empty">{activeNav === 'Video OK' ? 'Belum ada video yang dipindahkan ke sini.' : 'Belum ada video di Hasil Video.'}</div>
+              : <div className="render-history-grid">{(activeNav === 'Video OK' ? renderHistory.filter(item => item.is_video_ok) : renderHistory.filter(item => !item.is_video_ok)).filter(item => activeNav !== 'Hasil Video' || historyCategory === 'Semua' || item.category === historyCategory).map(item => <article className="video-result-card" key={item.id}>
+                  <a className="video-result-cover" href={item.signedUrl || undefined} target={item.signedUrl ? "_blank" : undefined} rel="noreferrer" aria-label="Tonton video">
+                    {item.thumbnailUrl
+                      ? <img src={item.thumbnailUrl} alt="Thumbnail video Shorts"/>
+                      : item.signedUrl
+                        ? <video src={item.signedUrl} muted playsInline preload="metadata"/>
+                        : <div className="video-result-placeholder"><Film size={25}/><span>KUBANGKATA</span></div>}
+                    <span className={`video-result-status ${item.status === 'completed' ? 'is-completed' : ''}`}>{item.status === 'completed' ? 'SELESAI' : String(item.status || 'UNKNOWN').toUpperCase()}</span>
+                    {item.signedUrl && <span className="video-result-play"><Play size={18} fill="currentColor"/></span>}
+                  </a>
+                  <div className="video-result-info">
+                    <strong title={item.quote_text || 'Video tanpa judul'}>{item.quote_text || 'Video tanpa judul'}</strong>
+                    <span>{item.output_duration_seconds ? formatTime(Number(item.output_duration_seconds)) : '—'} · {new Date(item.created_at).toLocaleDateString('id-ID')}</span>
+                    {item.thumbnail_usage && <span title="Pemakaian token AI untuk thumbnail terakhir">AI Thumbnail: {Number(item.thumbnail_usage.total_tokens || 0).toLocaleString('id-ID')} token · US${Number(item.thumbnail_cost_usd || 0).toFixed(6)}</span>}
+                    {(item.render_error || item.linkError) && <span className="video-result-error">{item.render_error || item.linkError}</span>}
+                    <details className="video-result-menu">
+                      <summary aria-label="Menu video">⋮</summary>
+                      <div className="video-result-menu-pop">
+                        {item.signedUrl && <><a href={item.signedUrl} target="_blank" rel="noreferrer"><Play size={13}/> Tonton Video</a><a href={item.signedUrl} download="kubangkata-short.mp4"><Download size={13}/> Download MP4</a></>}
+                        {item.thumbnailDownloadUrl && <a href={item.thumbnailDownloadUrl}><Download size={13}/> Download Thumbnail</a>}
+                        <button onClick={() => moveProject(item, !item.is_video_ok)} disabled={projectActionBusy === item.id}><FolderInput size={13}/>{projectActionBusy === item.id ? 'Memproses…' : item.is_video_ok ? 'Kembalikan ke Hasil Video' : 'Pindah ke Video OK'}</button>
+                        <div className="video-result-menu-divider" aria-hidden="true"/>
+                        <span className="video-result-menu-status">Pindahkan kategori</span>
+                        {['Motivasi', 'Renungan', 'Kehidupan'].filter(name => name !== item.category).map(name => <button key={name} onClick={() => moveProjectCategory(item, name)} disabled={projectActionBusy === item.id}><FolderInput size={13}/>{projectActionBusy === item.id ? 'Memproses…' : 'Pindah ke ' + name}</button>)}
+                        <button onClick={() => editProject(item)} disabled={projectActionBusy === item.id}><Pencil size={13}/> Edit</button>
+                        <button onClick={() => deleteProject(item)} disabled={projectActionBusy === item.id}><Trash2 size={13}/> Hapus</button>
+                        <button onClick={() => openThumbnailUpload(item)} disabled={thumbnailBusy === item.id}><Upload size={13}/>{thumbnailBusy === item.id ? 'Mengunggah…' : 'Upload Thumbnail'}</button>
+                        {item.status === 'completed' && <button onClick={() => generateThumbnail(item)} disabled={thumbnailBusy === item.id}><Sparkles size={13}/>{thumbnailBusy === item.id ? 'Membuat…' : item.thumbnailUrl ? 'Buat ulang Thumbnail' : 'Buat Thumbnail Shorts'}</button>}
+                        {item.status !== 'completed' && <span className="video-result-menu-status">{String(item.status || 'UNKNOWN').toUpperCase()}</span>}
+                        {item.status === 'completed' && !item.signedUrl && <span className="video-result-menu-status">Tautan video belum tersedia</span>}
+                      </div>
+                    </details>
+                  </div>
+                </article>)}</div>}
+          </section>}
+          {authNotice && <div className="inline-notice">{authNotice}</div>}
+          <footer className="footer"><span>© 2026 KUBANGKATA STUDIO</span><span>CREATE SOMETHING MEANINGFUL.</span></footer>
+        </div>
+      </main>
+      {authOpen && <AuthDialog onClose={() => setAuthOpen(false)} onSuccess={() => { setAuthOpen(false); setAuthNotice("Berhasil masuk. Akun siap digunakan."); }} />}
+    </div>
+  );
+}
+
+createRoot(document.getElementById('root')).render(<App />);
+ + cost.toFixed(6)}</strong></div>
+                        <p className="dashboard-footnote">Akumulasi pemakaian yang tercatat sejak fitur pencatatan token aktif. Biaya merupakan estimasi berdasarkan tarif model.</p>
+                      </article>
+                      <article className="panel dashboard-usage-card dashboard-cost-card">
+                        <div className="dashboard-panel-heading"><div><span className="eyebrow">RINGKASAN PEMAKAIAN</span><h2>Aktivitas thumbnail</h2></div><Sparkles size={18}/></div>
+                        <div className="dashboard-mini-metric"><span>Thumbnail AI dibuat</span><strong>{dashboardLoading ? '—' : thumbnailCount.toLocaleString('id-ID')}</strong></div>
+                        <div className="dashboard-mini-metric"><span>Rata-rata token / thumbnail</span><strong>{dashboardLoading || !thumbnailCount ? '—' : Math.round(tokenTotal / thumbnailCount).toLocaleString('id-ID')}</strong></div>
+                        <div className="dashboard-mini-metric"><span>Rata-rata biaya / thumbnail</span><strong>{dashboardLoading || !thumbnailCount ? '—' : 'US
+            <div className="stat-card"><div className="stat-icon purple"><Clapperboard size={17}/></div><div><span>FORMAT OUTPUT</span><strong>Shorts 9:16</strong></div></div>
+            <div className="stat-card"><div className="stat-icon blue"><Clock3 size={17}/></div><div><span>DURASI MUSIK</span><strong>40–60 detik</strong></div></div>
+            <div className="stat-card"><div className="stat-icon amber"><AudioLines size={17}/></div><div><span>EFEK TULISAN</span><strong>Typewriter</strong></div></div>
+          </div>
+
+          <div className={`workspace-grid ${activeNav !== "Buat Video" ? "history-mode-hidden" : ""}`}>
+            <section className="editor-column">
+              <div className="panel" id="quote-editor">
+                <div className="panel-heading"><div className="step-number">01</div><div><h2>Kata-kata bijak</h2><p>Satu video berisi satu kutipan.</p></div><span className="panel-tag">WAJIB</span></div>
+                <label className="field-label">KATEGORI KONTEN</label>
+                <div className="category-tabs">{CATEGORIES.map(item => <button key={item} className={category === item ? 'selected' : ''} onClick={() => setCategory(item)}>{item}</button>)}</div>
+                <label className="field-label quote-label" htmlFor="quote">TULIS KATA-KATA ANDA <span>{quote.length}/500</span></label>
+                <textarea id="quote" maxLength={500} value={quote} onChange={e => setQuote(e.target.value)} placeholder="Tuliskan satu kata-kata bijak di sini..." />
+                <div className="field-foot"><span>{quoteWords} karakter</span><span>Disarankan 80–180 karakter</span></div>
+                </div>
+
+              <div className="panel" id="media-upload">
+                <div className="panel-heading"><div className="step-number">02</div><div><h2>Media & musik</h2><p>Unggah aset yang akan dirangkai.</p></div><span className="panel-tag">MP3 + MP4</span></div>
+                <div className="upload-grid">
+                  <div className="upload-block">
+                    <div className="upload-title"><div className="upload-icon video"><FileVideo size={17}/></div><div><strong>Video latar</strong><span>MP4 · sekitar 7–8 detik</span></div></div>
+                    <input ref={videoInputRef} type="file" accept="video/mp4,video/*" hidden onChange={e => handleVideo(e.target.files?.[0])}/>
+                    <button className={`dropzone ${videoFile ? 'has-file' : ''}`} onClick={() => videoInputRef.current?.click()}>
+                      {videoFile ? <><CheckCircle2 size={20}/><strong>{videoFile.name}</strong><span>{videoDuration ? `${videoDuration.toFixed(1)} detik` : 'Memeriksa durasi…'}</span></> : <><Upload size={20}/><strong>Pilih video MP4</strong><span>atau klik untuk menelusuri file</span></>}
+                    </button>
+                    {videoError && <div className="validation error"><AlertCircle size={13}/>{videoError}</div>}
+                    {videoDuration !== null && <div className={`validation ${videoValid ? 'success' : 'error'}`}>{videoValid ? <CheckCircle2 size={13}/> : <AlertCircle size={13}/>}Durasi {videoDuration.toFixed(1)} detik {videoValid ? 'sesuai' : 'di luar rentang yang disarankan'}</div>}
+                  </div>
+                  <div className="upload-block">
+                    <div className="upload-title"><div className="upload-icon audio"><FileAudio size={17}/></div><div><strong>Musik latar</strong><span>MP3 · 40–60 detik</span></div></div>
+                    <input ref={audioInputRef} type="file" accept="audio/mpeg,audio/mp3,audio/*" hidden onChange={e => handleAudio(e.target.files?.[0])}/>
+                    <button className={`dropzone ${audioFile ? 'has-file' : ''}`} onClick={() => audioInputRef.current?.click()}>
+                      {audioFile ? <><CheckCircle2 size={20}/><strong>{audioFile.name}</strong><span>{audioDuration ? formatTime(audioDuration) : 'Memeriksa durasi…'}</span></> : <><Upload size={20}/><strong>Pilih musik MP3</strong><span>atau klik untuk menelusuri file</span></>}
+                    </button>
+                    {audioError && <div className="validation error"><AlertCircle size={13}/>{audioError}</div>}
+                    {audioDuration !== null && <div className={`validation ${audioValid ? 'success' : 'error'}`}>{audioValid ? <CheckCircle2 size={13}/> : <AlertCircle size={13}/>}Durasi {formatTime(audioDuration)} {audioValid ? 'sesuai' : 'harus 40–60 detik'}</div>}
+                  </div>
+                </div>
+                {videoUrl && <video className="hidden-probe" src={videoUrl} muted playsInline onLoadedMetadata={e => setVideoDuration(e.currentTarget.duration)} />}
+                {audioUrl && <audio ref={audioRef} className="hidden-probe" src={audioUrl} onLoadedMetadata={e => setAudioDuration(e.currentTarget.duration)} onEnded={() => { setPlaying(false); if (videoRef.current) videoRef.current.pause(); }} />}
+                <div className="render-action-row">
+                  <div><strong>Siap membuat video?</strong><span>MP3 menentukan durasi akhir. Video latar akan diulang oleh mesin render.</span></div>
+                  <button className="button-primary render-button" onClick={createVideoProject} disabled={renderSubmitting || !session}>
+                    <Clapperboard size={16}/>{renderSubmitting ? 'Mengunggah & membuat…' : 'Buat Video'}
+                  </button>
+                </div>
+                {!session && <div className="render-hint">Masuk ke akun untuk mengunggah media dan membuat proyek video.</div>}
+                {renderSubmission && <div className="render-queue-card">
+                  <div className="render-queue-icon">{renderStatus === 'completed' ? <CheckCircle2 size={17}/> : renderStatus === 'failed' ? <AlertCircle size={17}/> : <Clock3 size={17}/>}</div>
+                  <div className="render-queue-details">
+                    <strong>{renderStatus === 'completed' ? 'Video berhasil dirender' : renderStatus === 'failed' ? 'Render video gagal' : renderStatus === 'rendering' ? 'Sedang membuat video' : 'Proyek masuk antrean'}</strong>
+                    <span>ID proyek: {renderSubmission.projectId}</span>
+                    <span>Status: {renderStatus.toUpperCase()} · {renderProgress}%</span>
+                    {renderError && <span className="render-error-text">{renderError}</span>}
+                    {renderDownloadUrl && <a className="render-download-button" href={renderDownloadUrl} target="_blank" rel="noreferrer"><Download size={14}/> Unduh MP4 hasil render</a>}
+                  </div>
+                  <span className="queue-pill">{renderStatus.toUpperCase()}</span>
+                  <div className="render-progress-track"><i style={{ width: `${renderProgress}%` }}/></div>
+                </div>}
+              </div>
+
+              <div className="panel" id="text-settings">
+                <div className="panel-heading"><div className="step-number">03</div><div><h2>Gaya tulisan</h2><p>Atur karakter teks yang tampil di video.</p></div></div>
+                <div className="style-preview"><div className="style-preview-icon"><Type size={19}/></div><div><strong>Mesin ketik · Typewriter</strong><span>Huruf muncul satu per satu, lalu tetap tampil sampai musik selesai.</span></div><span className="active-pill">AKTIF</span></div>
+                <div className="range-row"><label htmlFor="speed">Kecepatan mengetik</label><span>{typingSpeed} ms / huruf</span></div>
+                <input id="speed" className="range-input" type="range" min="25" max="100" step="5" value={typingSpeed} onChange={e => setTypingSpeed(Number(e.target.value))}/>
+                <div className="range-labels"><span>Cepat</span><span>Perlahan</span></div>
+                <div className="range-row"><label htmlFor="text-size">Ukuran huruf</label><span>{textSize} px</span></div>
+                <input id="text-size" className="range-input" type="range" min="42" max="96" step="2" value={textSize} onChange={e => setTextSize(Number(e.target.value))}/>
+                <div className="range-labels"><span>Kecil</span><span>Besar</span></div>
+                <div className="style-control-grid">
+                  <label>Warna teks
+                    <select value={textColor} onChange={e => setTextColor(e.target.value)}>
+                      <option value="cyan">Biru toska</option><option value="white">Putih</option><option value="gold">Emas</option>
+                    </select>
+                  </label>
+                  <label>Posisi teks
+                    <select value={textPosition} onChange={e => setTextPosition(e.target.value)}>
+                      <option value="upper">Atas</option><option value="center">Tengah</option><option value="lower">Bawah</option>
+                    </select>
+                  </label>
+                </div>
+                <div className="setting-chips"><span>Garis tepi gelap</span><span>Bayangan</span><span>Logo channel tetap</span></div>
+              </div>
+
+              <div className="notice-box"><CheckCircle2 size={17}/><p><strong>Video tersimpan di cloud.</strong> Setelah proses render selesai, hasil MP4 akan muncul otomatis di bagian Hasil Video saya.</p></div>
+              {notice && <div className="inline-notice">{notice}</div>}
+              <div className="form-actions"><button className="button-secondary" onClick={stopPreview}>Hentikan preview</button><button className="button-primary" onClick={startPreview}><Play size={16} fill="currentColor"/> Preview video</button></div>
+            </section>
+
+            <aside className="preview-column">
+              <div className="preview-panel">
+                <div className="preview-header"><div><span className="eyebrow">LIVE PREVIEW</span><h2>Tampilan video</h2></div><span className="ratio-badge">9:16</span></div>
+                <div className="phone-stage">
+                  <div className="phone-frame">
+                    {videoUrl ? <video ref={videoRef} className="preview-video" src={videoUrl} muted playsInline loop onEnded={() => {}} /> : <div className="preview-placeholder"><div className="placeholder-orb"><Video size={25}/></div><strong>Preview video Anda</strong><span>Unggah video MP4 untuk melihat latar.</span></div>}
+                    <div className="video-vignette"/>
+                    <div className="quote-overlay" style={{position:'absolute',left:0,right:0,top:textPosition==='upper'?'34%':textPosition==='lower'?'64%':'54%',transform:'translateY(-50%)'}}>
+                      <div className="quote-category">{category.toUpperCase()}</div>
+                      <p style={{fontSize:`clamp(13px, ${textSize/3.2}px, 32px)`,color:textColor==='gold'?'#ffbe23':textColor==='white'?'#ffffff':'#4ce1f0',WebkitTextStroke:'0.45px #10232b',textShadow:'2px 3px 0 #07121a, 0 3px 9px #000'}}>{playing ? typed : quote || 'Kata-kata bijak Anda akan tampil di sini.'}<span className={playing && typed.length < quote.length ? 'type-cursor visible' : 'type-cursor'}>|</span></p>
+                      <div className="quote-brand"><span>Kubang</span><strong>Kata</strong><i>✒</i></div>
+                    </div>
+                    <div className="phone-bottom"><span>SHORTS PREVIEW</span><span>● ● ●</span></div>
+                  </div>
+                </div>
+                <div className="preview-controls"><button className={playing ? 'control-playing' : ''} onClick={playing ? stopPreview : startPreview}><Play size={15} fill="currentColor"/>{playing ? 'Sedang preview' : 'Putar preview'}</button><span><span className="live-dot"/> {playing ? 'LIVE' : 'SIAP'}</span></div>
+                <div className="preview-audio">{audioUrl ? <><Music2 size={15}/><div><strong>{audioFile?.name}</strong><span>{audioDuration ? formatTime(audioDuration) : 'Membaca durasi'}</span></div></> : <><Music2 size={15}/><div><strong>Belum ada musik</strong><span>Unggah MP3 untuk preview penuh</span></div></>}</div>
+              </div>
+
+              <div className="output-card"><div className="output-heading"><Sparkles size={16}/><strong>Spesifikasi output</strong></div><div className="output-line"><span>Resolusi</span><b>1080 × 1920</b></div><div className="output-line"><span>Format</span><b>MP4 · H.264</b></div><div className="output-line"><span>Frame rate</span><b>30 FPS</b></div><div className="output-line"><span>Durasi</span><b>{audioDuration ? formatTime(audioDuration) : 'Mengikuti MP3'}</b></div><div className="output-line"><span>Loop video</span><b>Seamless adaptif</b></div><div className="output-line"><span>Audio</span><b>Track kontinu</b></div><div className="output-foot"><Gauge size={14}/> Mesin render akan memvalidasi kualitas loop sebelum ekspor.</div></div>
+            </aside>
+          </div>
+          {(activeNav === 'Hasil Video' || activeNav === 'Video OK') && <section className="panel standalone-history" id="render-output">
+            <div className="panel-heading">
+              <div className="step-number"><Film size={16}/></div>
+              <div><h2>{activeNav === 'Video OK' ? 'Video OK' : 'Video hasil saya'}</h2><p>{activeNav === 'Video OK' ? 'Video yang Anda pindahkan secara manual ke folder Video OK.' : 'Semua video hasil render. Pindahkan video pilihan Anda ke Video OK.'}</p></div>
+              <button className="history-refresh-button" onClick={() => setHistoryRefresh(value => value + 1)}>Muat ulang</button>
+            </div>
+            {activeNav === 'Hasil Video' && <div className="history-category-tabs" role="tablist" aria-label="Filter kategori video">
+              {['Semua', 'Kehidupan', 'Renungan', 'Motivasi'].map(category => <button key={category} type="button" role="tab" aria-selected={historyCategory === category} className={historyCategory === category ? 'active' : ''} onClick={() => setHistoryCategory(category)}>{category}</button>)}
+            </div>}
+            <input ref={thumbnailInputRef} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={event => uploadCustomThumbnail(event.target.files?.[0])}/>
+            {thumbnailNotice && <div className="inline-notice thumbnail-notice">{thumbnailNotice}</div>}
+            {!session ? <div className="quotes-empty">Masuk ke akun untuk melihat hasil video Anda.</div>
+              : historyLoading ? <div className="quotes-empty">Memuat hasil video…</div>
+              : historyError ? <div className="quotes-empty">{historyError}</div>
+              : (activeNav === 'Video OK' ? renderHistory.filter(item => item.is_video_ok) : renderHistory.filter(item => !item.is_video_ok)).filter(item => activeNav !== 'Hasil Video' || historyCategory === 'Semua' || item.category === historyCategory).length === 0 ? <div className="quotes-empty">{activeNav === 'Video OK' ? 'Belum ada video yang dipindahkan ke sini.' : 'Belum ada video di Hasil Video.'}</div>
+              : <div className="render-history-grid">{(activeNav === 'Video OK' ? renderHistory.filter(item => item.is_video_ok) : renderHistory.filter(item => !item.is_video_ok)).filter(item => activeNav !== 'Hasil Video' || historyCategory === 'Semua' || item.category === historyCategory).map(item => <article className="video-result-card" key={item.id}>
+                  <a className="video-result-cover" href={item.signedUrl || undefined} target={item.signedUrl ? "_blank" : undefined} rel="noreferrer" aria-label="Tonton video">
+                    {item.thumbnailUrl
+                      ? <img src={item.thumbnailUrl} alt="Thumbnail video Shorts"/>
+                      : item.signedUrl
+                        ? <video src={item.signedUrl} muted playsInline preload="metadata"/>
+                        : <div className="video-result-placeholder"><Film size={25}/><span>KUBANGKATA</span></div>}
+                    <span className={`video-result-status ${item.status === 'completed' ? 'is-completed' : ''}`}>{item.status === 'completed' ? 'SELESAI' : String(item.status || 'UNKNOWN').toUpperCase()}</span>
+                    {item.signedUrl && <span className="video-result-play"><Play size={18} fill="currentColor"/></span>}
+                  </a>
+                  <div className="video-result-info">
+                    <strong title={item.quote_text || 'Video tanpa judul'}>{item.quote_text || 'Video tanpa judul'}</strong>
+                    <span>{item.output_duration_seconds ? formatTime(Number(item.output_duration_seconds)) : '—'} · {new Date(item.created_at).toLocaleDateString('id-ID')}</span>
+                    {item.thumbnail_usage && <span title="Pemakaian token AI untuk thumbnail terakhir">AI Thumbnail: {Number(item.thumbnail_usage.total_tokens || 0).toLocaleString('id-ID')} token · US${Number(item.thumbnail_cost_usd || 0).toFixed(6)}</span>}
+                    {(item.render_error || item.linkError) && <span className="video-result-error">{item.render_error || item.linkError}</span>}
+                    <details className="video-result-menu">
+                      <summary aria-label="Menu video">⋮</summary>
+                      <div className="video-result-menu-pop">
+                        {item.signedUrl && <><a href={item.signedUrl} target="_blank" rel="noreferrer"><Play size={13}/> Tonton Video</a><a href={item.signedUrl} download="kubangkata-short.mp4"><Download size={13}/> Download MP4</a></>}
+                        {item.thumbnailDownloadUrl && <a href={item.thumbnailDownloadUrl}><Download size={13}/> Download Thumbnail</a>}
+                        <button onClick={() => moveProject(item, !item.is_video_ok)} disabled={projectActionBusy === item.id}><FolderInput size={13}/>{projectActionBusy === item.id ? 'Memproses…' : item.is_video_ok ? 'Kembalikan ke Hasil Video' : 'Pindah ke Video OK'}</button>
+                        <div className="video-result-menu-divider" aria-hidden="true"/>
+                        <span className="video-result-menu-status">Pindahkan kategori</span>
+                        {['Motivasi', 'Renungan', 'Kehidupan'].filter(name => name !== item.category).map(name => <button key={name} onClick={() => moveProjectCategory(item, name)} disabled={projectActionBusy === item.id}><FolderInput size={13}/>{projectActionBusy === item.id ? 'Memproses…' : 'Pindah ke ' + name}</button>)}
+                        <button onClick={() => editProject(item)} disabled={projectActionBusy === item.id}><Pencil size={13}/> Edit</button>
+                        <button onClick={() => deleteProject(item)} disabled={projectActionBusy === item.id}><Trash2 size={13}/> Hapus</button>
+                        <button onClick={() => openThumbnailUpload(item)} disabled={thumbnailBusy === item.id}><Upload size={13}/>{thumbnailBusy === item.id ? 'Mengunggah…' : 'Upload Thumbnail'}</button>
+                        {item.status === 'completed' && <button onClick={() => generateThumbnail(item)} disabled={thumbnailBusy === item.id}><Sparkles size={13}/>{thumbnailBusy === item.id ? 'Membuat…' : item.thumbnailUrl ? 'Buat ulang Thumbnail' : 'Buat Thumbnail Shorts'}</button>}
+                        {item.status !== 'completed' && <span className="video-result-menu-status">{String(item.status || 'UNKNOWN').toUpperCase()}</span>}
+                        {item.status === 'completed' && !item.signedUrl && <span className="video-result-menu-status">Tautan video belum tersedia</span>}
+                      </div>
+                    </details>
+                  </div>
+                </article>)}</div>}
+          </section>}
+          {authNotice && <div className="inline-notice">{authNotice}</div>}
+          <footer className="footer"><span>© 2026 KUBANGKATA STUDIO</span><span>CREATE SOMETHING MEANINGFUL.</span></footer>
+        </div>
+      </main>
+      {authOpen && <AuthDialog onClose={() => setAuthOpen(false)} onSuccess={() => { setAuthOpen(false); setAuthNotice("Berhasil masuk. Akun siap digunakan."); }} />}
+    </div>
+  );
+}
+
+createRoot(document.getElementById('root')).render(<App />);
+ + (cost / thumbnailCount).toFixed(6)}</strong></div>
+                        <p className="dashboard-footnote">Upload thumbnail manual tidak memakai token AI dan tidak masuk hitungan ini.</p>
+                      </article>
+                    </div>
+                    <section className="panel dashboard-recent">
+                      <div className="dashboard-panel-heading"><div><span className="eyebrow">AKTIVITAS TERBARU</span><h2>Proyek terbaru</h2></div><button className="history-refresh-button" onClick={() => setHistoryRefresh(value => value + 1)}>Muat ulang</button></div>
+                      {dashboardError ? <div className="quotes-empty">{dashboardError}</div> : recent.length === 0 ? <div className="quotes-empty">{dashboardLoading ? 'Memuat ringkasan…' : 'Belum ada proyek video. Mulai dari menu Buat Video.'}</div> : <div className="dashboard-recent-list">{recent.map(row => <div className="dashboard-recent-row" key={row.id}><div className="dashboard-recent-icon"><Film size={15}/></div><div className="dashboard-recent-copy"><strong>{row.quote_text || 'Video tanpa judul'}</strong><span>{row.category || 'Tanpa kategori'} · {new Date(row.created_at).toLocaleDateString('id-ID')}</span></div><span className={'dashboard-status ' + (row.status === 'completed' ? 'done' : '')}>{row.status === 'completed' ? 'SELESAI' : String(row.status || '—').toUpperCase()}</span></div>)}</div>}
+                    </section>
+                  </>;
+                })()}
+              </>}
+          </section>}
+
+          <div className={`stats-row ${activeNav !== "Buat Video" ? "history-mode-hidden" : ""}`}>
+            <div className="stat-card"><div className="stat-icon purple"><Clapperboard size={17}/></div><div><span>FORMAT OUTPUT</span><strong>Shorts 9:16</strong></div></div>
+            <div className="stat-card"><div className="stat-icon blue"><Clock3 size={17}/></div><div><span>DURASI MUSIK</span><strong>40–60 detik</strong></div></div>
+            <div className="stat-card"><div className="stat-icon amber"><AudioLines size={17}/></div><div><span>EFEK TULISAN</span><strong>Typewriter</strong></div></div>
+          </div>
+
+          <div className={`workspace-grid ${activeNav !== "Buat Video" ? "history-mode-hidden" : ""}`}>
             <section className="editor-column">
               <div className="panel" id="quote-editor">
                 <div className="panel-heading"><div className="step-number">01</div><div><h2>Kata-kata bijak</h2><p>Satu video berisi satu kutipan.</p></div><span className="panel-tag">WAJIB</span></div>

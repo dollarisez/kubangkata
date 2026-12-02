@@ -141,6 +141,19 @@ def storage_upload(bucket, object_path, source):
     )
 
 
+def storage_upload_image(bucket, object_path, source):
+    encoded = quote(object_path, safe="/")
+    with open(source, "rb") as image_file:
+        response = HTTP.post(
+            f"{SUPABASE_URL}/storage/v1/object/{bucket}/{encoded}",
+            headers={**HEADERS, "Content-Type": "image/jpeg", "x-upsert": "true"},
+            data=image_file,
+            timeout=180,
+        )
+    if not response.ok:
+        raise RuntimeError(f"Gagal mengunggah referensi thumbnail: {response.status_code} {response.text[:800]}")
+
+
 def probe_duration(path):
     raw = subprocess.check_output([
         "ffprobe", "-v", "error", "-show_entries", "format=duration",
@@ -352,6 +365,17 @@ def process_job(job):
         db_patch("render_jobs", {"id": job_id}, {"progress": 90})
         output_object = f"{job['user_id']}/{project_id}.mp4"
         storage_upload("rendered-videos", output_object, output_path)
+        # Simpan cuplikan dari video FINAL sebagai referensi visual thumbnail.
+        reference_path = folder / "thumbnail-reference.jpg"
+        reference_time = max(0.2, min(duration * 0.40, duration - 0.2))
+        subprocess.run([
+            "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+            "-ss", f"{reference_time:.3f}", "-i", str(output_path),
+            "-frames:v", "1", "-vf", "scale=768:-2", "-q:v", "3",
+            str(reference_path),
+        ], check=True, timeout=120)
+        reference_object = f"{job['user_id']}/{project_id}-reference.jpg"
+        storage_upload_image("youtube-thumbnails", reference_object, reference_path)
         db_patch("video_projects", {"id": project_id}, {
             "status": "completed",
             "output_bucket": "rendered-videos",

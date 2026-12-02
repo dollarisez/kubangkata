@@ -184,6 +184,31 @@ function App() {
     finally { setProjectActionBusy(''); }
   };
 
+  const moveProjectCategory = async (project, nextCategory) => {
+    if (!session?.user?.id || !supabase || !['Motivasi', 'Renungan', 'Kehidupan'].includes(nextCategory)) return;
+    if (project.category === nextCategory) {
+      setThumbnailNotice('Video ini sudah berada di kategori ' + nextCategory + '.');
+      return;
+    }
+    setProjectActionBusy(project.id);
+    setThumbnailNotice('');
+    try {
+      const { data, error } = await supabase.from('video_projects')
+        .update({ category: nextCategory })
+        .eq('id', project.id)
+        .eq('user_id', session.user.id)
+        .select('id')
+        .maybeSingle();
+      if (error || !data) throw new Error(error?.message || 'Kategori video tidak dapat dipindahkan.');
+      setThumbnailNotice('Video berhasil dipindahkan ke kategori ' + nextCategory + '.');
+      setHistoryRefresh(value => value + 1);
+    } catch (error) {
+      setThumbnailNotice('Gagal memindahkan kategori: ' + (error.message || 'Kesalahan tidak diketahui.'));
+    } finally {
+      setProjectActionBusy('');
+    }
+  };
+
   const editProject = async (project) => {
     if (!session?.user?.id || !supabase) return;
     const nextQuote = window.prompt('Edit kata-kata video:', project.quote_text || '');
@@ -650,6 +675,9 @@ function App() {
                         {item.signedUrl && <><a href={item.signedUrl} target="_blank" rel="noreferrer"><Play size={13}/> Tonton Video</a><a href={item.signedUrl} download="kubangkata-short.mp4"><Download size={13}/> Download MP4</a></>}
                         {item.thumbnailDownloadUrl && <a href={item.thumbnailDownloadUrl}><Download size={13}/> Download Thumbnail</a>}
                         <button onClick={() => moveProject(item, !item.is_video_ok)} disabled={projectActionBusy === item.id}><FolderInput size={13}/>{projectActionBusy === item.id ? 'Memproses…' : item.is_video_ok ? 'Kembalikan ke Hasil Video' : 'Pindah ke Video OK'}</button>
+                        <div className="video-result-menu-divider" aria-hidden="true"/>
+                        <span className="video-result-menu-status">Pindahkan kategori</span>
+                        {['Motivasi', 'Renungan', 'Kehidupan'].filter(name => name !== item.category).map(name => <button key={name} onClick={() => moveProjectCategory(item, name)} disabled={projectActionBusy === item.id}><FolderInput size={13}/>{projectActionBusy === item.id ? 'Memproses…' : 'Pindah ke ' + name}</button>)}
                         <button onClick={() => editProject(item)} disabled={projectActionBusy === item.id}><Pencil size={13}/> Edit</button>
                         <button onClick={() => deleteProject(item)} disabled={projectActionBusy === item.id}><Trash2 size={13}/> Hapus</button>
                         <button onClick={() => openThumbnailUpload(item)} disabled={thumbnailBusy === item.id}><Upload size={13}/>{thumbnailBusy === item.id ? 'Mengunggah…' : 'Upload Thumbnail'}</button>

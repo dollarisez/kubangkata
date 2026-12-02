@@ -27,6 +27,18 @@ function formatTime(seconds) {
   return `${m}:${String(s).padStart(2, '0')}`;
 }
 
+function makeDownloadName(project, suffix = '') {
+  const title = String(project?.quote_text || project?.category || 'video-kubangkata')
+    .normalize('NFKD')
+    .replace(/[\\u0300-\\u036f]/g, '')
+    .replace(/[^a-zA-Z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .toLowerCase()
+    .slice(0, 72)
+    .replace(/-+$/g, '') || 'video-kubangkata';
+  return title + (suffix ? '-' + suffix : '');
+}
+
 function App() {
   const [activeNav, setActiveNav] = useState('Dashboard');
   const [historyCategory, setHistoryCategory] = useState('Semua');
@@ -336,7 +348,7 @@ function App() {
         const objectUrl = URL.createObjectURL(blob);
         const anchor = document.createElement('a');
         anchor.href = objectUrl;
-        anchor.download = kind === 'video' ? 'kubangkata-' + item.id + '.mp4' : 'kubangkata-thumbnail-' + item.id + '.png';
+        anchor.download = kind === 'video' ? makeDownloadName(item) + '.mp4' : makeDownloadName(item, 'thumbnail') + '.png';
         document.body.appendChild(anchor);
         anchor.click();
         anchor.remove();
@@ -850,8 +862,8 @@ function App() {
                     <details className="video-result-menu">
                       <summary aria-label="Menu video">⋮</summary>
                       <div className="video-result-menu-pop">
-                        {item.signedUrl && <><a href={item.signedUrl} target="_blank" rel="noreferrer"><Play size={13}/> Tonton Video</a><a href={item.signedUrl} download="kubangkata-short.mp4"><Download size={13}/> Download MP4</a></>}
-                        {item.thumbnailDownloadUrl && <a href={item.thumbnailDownloadUrl}><Download size={13}/> Download Thumbnail</a>}
+                        {item.signedUrl && <><a href={item.signedUrl} target="_blank" rel="noreferrer"><Play size={13}/> Tonton Video</a><a href={item.signedUrl} download={makeDownloadName(item) + ".mp4"}><Download size={13}/> Download MP4</a></>}
+                        {item.thumbnailDownloadUrl && <a href={item.thumbnailDownloadUrl} download={makeDownloadName(item, "thumbnail") + ".png"}><Download size={13}/> Download Thumbnail</a>}
                         <button onClick={() => moveProject(item, !item.is_video_ok)} disabled={projectActionBusy === item.id}><FolderInput size={13}/>{projectActionBusy === item.id ? 'Memproses…' : item.is_video_ok ? 'Kembalikan ke Hasil Video' : 'Pindah ke Video OK'}</button>
                         <div className="video-result-menu-divider" aria-hidden="true"/>
                         <span className="video-result-menu-status">Pindahkan kategori</span>

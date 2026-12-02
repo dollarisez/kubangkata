@@ -131,7 +131,7 @@ Deno.serve(async (req) => {
     const editForm = new FormData();
     editForm.append("model", "gpt-image-2");
     editForm.append("prompt", prompt + "\\n\\nCRITICAL IMAGE EDIT INSTRUCTION: This supplied image is the actual frame from the user's finished video. Preserve the exact same scene, people, objects, clothing, environment, camera viewpoint, and action. Do not replace the scene or invent a different setting. You may improve crop, lighting, clarity, and graphic treatment only. Remove any pre-existing subtitles, quote text, or text overlays from the reference image, then add only the specified headline and KUBANGKATA signature. The finished thumbnail must unmistakably depict the same video scene.");
-    editForm.append("size", "1024x1536");
+    editForm.append("size", "auto");
     editForm.append("quality", "medium");
     editForm.append("output_format", "png");
     editForm.append("image", new File([referenceImage], "video-reference.jpg", { type: "image/jpeg" }));

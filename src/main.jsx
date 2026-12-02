@@ -309,10 +309,23 @@ function App() {
   };
   const generateThumbnail = async (project) => {
     if (!session?.user?.id) { setAuthOpen(true); return; }
-    setThumbnailBusy(project.id); setThumbnailNotice('');
+    if (!supabase) { setThumbnailNotice('Koneksi database belum siap. Muat ulang halaman lalu coba lagi.'); return; }
+    if (thumbnailBusy) return;
+    setThumbnailBusy(project.id);
+    setThumbnailNotice('Sedang membuat thumbnail Shorts dengan AI. Proses ini bisa memerlukan waktu hingga beberapa menit; jangan tutup halaman.');
     try {
       const { data, error } = await supabase.functions.invoke('generate-thumbnail', { body: { project_id: project.id } });
-      if (error) throw new Error(error.message || 'Gagal memanggil generator thumbnail.');
+      if (error) {
+        let detail = error.message || 'Gagal memanggil generator thumbnail.';
+        try {
+          const response = error.context;
+          if (response && typeof response.clone === 'function') {
+            const payload = await response.clone().json();
+            if (payload?.error) detail = payload.error;
+          }
+        } catch {}
+        throw new Error(detail);
+      }
       if (!data?.thumbnail_path) throw new Error(data?.error || 'Generator tidak mengembalikan file thumbnail.');
       const usage = data.usage || {};
       const tokenCount = Number(usage.total_tokens || 0);
@@ -792,7 +805,7 @@ function App() {
                         <button onClick={() => editProject(item)} disabled={projectActionBusy === item.id}><Pencil size={13}/> Edit</button>
                         <button onClick={() => deleteProject(item)} disabled={projectActionBusy === item.id}><Trash2 size={13}/> Hapus</button>
                         <button onClick={() => openThumbnailUpload(item)} disabled={thumbnailBusy === item.id}><Upload size={13}/>{thumbnailBusy === item.id ? 'Mengunggah…' : 'Upload Thumbnail'}</button>
-                        {item.status === 'completed' && <button onClick={() => generateThumbnail(item)} disabled={thumbnailBusy === item.id}><Sparkles size={13}/>{thumbnailBusy === item.id ? 'Membuat…' : item.thumbnailUrl ? 'Buat ulang Thumbnail' : 'Buat Thumbnail Shorts'}</button>}
+                        {item.status === 'completed' && <button type="button" onClick={() => generateThumbnail(item)} disabled={Boolean(thumbnailBusy)}><Sparkles size={13}/>{thumbnailBusy === item.id ? 'Membuat…' : item.thumbnailUrl ? 'Buat ulang Thumbnail' : 'Buat Thumbnail Shorts'}</button>}
                         {item.status !== 'completed' && <span className="video-result-menu-status">{String(item.status || 'UNKNOWN').toUpperCase()}</span>}
                         {item.status === 'completed' && !item.signedUrl && <span className="video-result-menu-status">Tautan video belum tersedia</span>}
                       </div>

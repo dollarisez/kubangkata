@@ -143,7 +143,7 @@ function App() {
       setHistoryLoading(true);
       setHistoryError('');
       const { data, error } = await supabase.from('video_projects')
-        .select('id, category, quote_text, status, output_bucket, output_path, output_duration_seconds, created_at, render_error, thumbnail_path, is_video_ok')
+        .select('id, category, quote_text, status, output_bucket, output_path, output_duration_seconds, created_at, render_error, thumbnail_path, thumbnail_usage, thumbnail_cost_usd, thumbnail_generated_at, is_video_ok')
         .eq('user_id', session.user.id)
         .order('created_at', { ascending: false })
         .limit(20);
@@ -256,7 +256,13 @@ function App() {
       const { data, error } = await supabase.functions.invoke('generate-thumbnail', { body: { project_id: project.id } });
       if (error) throw new Error(error.message || 'Gagal memanggil generator thumbnail.');
       if (!data?.thumbnail_path) throw new Error(data?.error || 'Generator tidak mengembalikan file thumbnail.');
-      setThumbnailNotice('Thumbnail Shorts berhasil dibuat.');
+      const usage = data.usage || {};
+      const tokenCount = Number(usage.total_tokens || 0);
+      const costUsd = Number(usage.estimated_cost_usd || 0);
+      const usageLabel = tokenCount
+        ? ` Pemakaian: ${tokenCount.toLocaleString('id-ID')} token · Estimasi biaya US${costUsd.toFixed(6)}.`
+        : ' Data token belum tersedia dari API.';
+      setThumbnailNotice('Thumbnail Shorts berhasil dibuat.' + usageLabel);
       setHistoryRefresh(value => value + 1);
     } catch (error) {
       setThumbnailNotice('Gagal membuat thumbnail: ' + (error.message || 'Kesalahan tidak diketahui.'));
@@ -668,6 +674,7 @@ function App() {
                   <div className="video-result-info">
                     <strong title={item.quote_text || 'Video tanpa judul'}>{item.quote_text || 'Video tanpa judul'}</strong>
                     <span>{item.output_duration_seconds ? formatTime(Number(item.output_duration_seconds)) : '—'} · {new Date(item.created_at).toLocaleDateString('id-ID')}</span>
+                    {item.thumbnail_usage && <span title="Pemakaian token AI untuk thumbnail terakhir">AI Thumbnail: {Number(item.thumbnail_usage.total_tokens || 0).toLocaleString('id-ID')} token · US${Number(item.thumbnail_cost_usd || 0).toFixed(6)}</span>}
                     {(item.render_error || item.linkError) && <span className="video-result-error">{item.render_error || item.linkError}</span>}
                     <details className="video-result-menu">
                       <summary aria-label="Menu video">⋮</summary>

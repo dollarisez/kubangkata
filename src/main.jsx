@@ -196,9 +196,13 @@ function App() {
     setProjectActionBusy(project.id);
     setThumbnailNotice('');
     try {
-      const { data, error } = await supabase.from('video_projects').update({ quote_text: cleanQuote, category: cleanCategory }).eq('id', project.id).eq('user_id', session.user.id).select('id').maybeSingle();
+      const { data, error } = await supabase.from('video_projects').update({ quote_text: cleanQuote, category: cleanCategory, status: 'queued', render_error: null }).eq('id', project.id).eq('user_id', session.user.id).select('id').maybeSingle();
       if (error || !data) throw new Error(error?.message || 'Video tidak dapat diedit.');
-      setThumbnailNotice('Informasi video berhasil diperbarui.');
+      const { data: job, error: jobError } = await supabase.from('render_jobs').insert({ project_id: project.id, user_id: session.user.id, status: 'queued', progress: 0 }).select('id').single();
+      if (jobError) throw new Error('Perubahan tersimpan, tetapi antrean render gagal dibuat: ' + jobError.message);
+      const { error: dispatchError } = await supabase.functions.invoke('dispatch-render', { body: { project_id: project.id, job_id: job.id } });
+      if (dispatchError) throw new Error('Perubahan tersimpan, tetapi worker gagal dipanggil: ' + dispatchError.message);
+      setThumbnailNotice('Perubahan disimpan. Video sedang dirender ulang dengan kata-kata terbaru.');
       setHistoryRefresh(value => value + 1);
     } catch (error) { setThumbnailNotice('Gagal mengedit video: ' + (error.message || 'Kesalahan tidak diketahui.')); }
     finally { setProjectActionBusy(''); }
@@ -613,7 +617,7 @@ function App() {
           {(activeNav === 'Hasil Video' || activeNav === 'Video OK') && <section className="panel standalone-history" id="render-output">
             <div className="panel-heading">
               <div className="step-number"><Film size={16}/></div>
-              <div><h2>{activeNav === 'Video OK' ? 'Video berhasil' : 'Video hasil saya'}</h2><p>{activeNav === 'Video OK' ? 'Video yang Anda pindahkan secara manual ke folder Video OK.' : 'Semua video hasil render. Pindahkan video pilihan Anda ke Video OK.'}</p></div>
+              <div><h2>{activeNav === 'Video OK' ? 'Video OK' : 'Video hasil saya'}</h2><p>{activeNav === 'Video OK' ? 'Video yang Anda pindahkan secara manual ke folder Video OK.' : 'Semua video hasil render. Pindahkan video pilihan Anda ke Video OK.'}</p></div>
               <button className="history-refresh-button" onClick={() => setHistoryRefresh(value => value + 1)}>Muat ulang</button>
             </div>
             <input ref={thumbnailInputRef} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={event => uploadCustomThumbnail(event.target.files?.[0])}/>
@@ -622,7 +626,7 @@ function App() {
               : historyLoading ? <div className="quotes-empty">Memuat hasil video…</div>
               : historyError ? <div className="quotes-empty">{historyError}</div>
               : (activeNav === 'Video OK' ? renderHistory.filter(item => item.is_video_ok) : renderHistory.filter(item => !item.is_video_ok)).length === 0 ? <div className="quotes-empty">{activeNav === 'Video OK' ? 'Belum ada video yang dipindahkan ke sini.' : 'Belum ada video di Hasil Video.'}</div>
-              : <div className="render-history-grid">{(activeNav === 'Video OK' ? renderHistory.filter(item => item.status === 'completed') : renderHistory.filter(item => !item.is_video_ok)).map(item => <article className="video-result-card" key={item.id}>
+              : <div className="render-history-grid">{(activeNav === 'Video OK' ? renderHistory.filter(item => item.is_video_ok) : renderHistory.filter(item => !item.is_video_ok)).map(item => <article className="video-result-card" key={item.id}>
                   <a className="video-result-cover" href={item.signedUrl || undefined} target={item.signedUrl ? "_blank" : undefined} rel="noreferrer" aria-label="Tonton video">
                     {item.thumbnailUrl
                       ? <img src={item.thumbnailUrl} alt="Thumbnail video Shorts"/>

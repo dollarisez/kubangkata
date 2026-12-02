@@ -37,6 +37,7 @@ function App() {
   const [historyRefresh, setHistoryRefresh] = useState(0);
   const [thumbnailBusy, setThumbnailBusy] = useState('');
   const [thumbnailNotice, setThumbnailNotice] = useState('');
+  const [thumbnailUploadProject, setThumbnailUploadProject] = useState(null);
   const [renderSubmitting, setRenderSubmitting] = useState(false);
   const [renderSubmission, setRenderSubmission] = useState(null);
   const [renderStatus, setRenderStatus] = useState('queued');
@@ -64,6 +65,7 @@ function App() {
   const audioRef = useRef(null);
   const videoInputRef = useRef(null);
   const audioInputRef = useRef(null);
+  const thumbnailInputRef = useRef(null);
 
   useEffect(() => {
     try {
@@ -181,6 +183,32 @@ function App() {
     } finally { setThumbnailBusy(''); }
   };
 
+  const openThumbnailUpload = (project) => {
+    if (!session?.user?.id) { setAuthOpen(true); return; }
+    setThumbnailUploadProject(project);
+    if (thumbnailInputRef.current) { thumbnailInputRef.current.value = ''; thumbnailInputRef.current.click(); }
+  };
+
+  const uploadCustomThumbnail = async (file) => {
+    const project = thumbnailUploadProject;
+    if (!file || !project || !session?.user?.id || !supabase) return;
+    const allowedTypes = ['image/png', 'image/jpeg', 'image/webp'];
+    if (!allowedTypes.includes(file.type)) { setThumbnailNotice('Format thumbnail harus PNG, JPG, atau WebP.'); return; }
+    if (file.size > 20 * 1024 * 1024) { setThumbnailNotice('Ukuran thumbnail maksimal 20 MB.'); return; }
+    const extension = file.type === 'image/jpeg' ? 'jpg' : file.type === 'image/webp' ? 'webp' : 'png';
+    const path = session.user.id + '/' + project.id + '-' + crypto.randomUUID() + '.' + extension;
+    setThumbnailBusy(project.id); setThumbnailNotice('');
+    try {
+      const { error: uploadError } = await supabase.storage.from('youtube-thumbnails').upload(path, file, { cacheControl: '3600', upsert: false, contentType: file.type });
+      if (uploadError) throw new Error(uploadError.message || 'Upload thumbnail gagal.');
+      const { data: updated, error: updateError } = await supabase.from('video_projects').update({ thumbnail_path: path }).eq('id', project.id).eq('user_id', session.user.id).select('id').maybeSingle();
+      if (updateError || !updated) { await supabase.storage.from('youtube-thumbnails').remove([path]); throw new Error(updateError?.message || 'Proyek tidak ditemukan atau tidak dapat diperbarui.'); }
+      if (project.thumbnail_path && project.thumbnail_path !== path) await supabase.storage.from('youtube-thumbnails').remove([project.thumbnail_path]);
+      setThumbnailNotice('Thumbnail berhasil diunggah dan dipasang pada video.');
+      setHistoryRefresh(value => value + 1);
+    } catch (error) { setThumbnailNotice('Gagal mengunggah thumbnail: ' + (error.message || 'Kesalahan tidak diketahui.')); }
+    finally { setThumbnailBusy(''); setThumbnailUploadProject(null); }
+  };
   const quoteWords = useMemo(() => quote.trim().length, [quote]);
   const audioValid = audioDuration !== null && audioDuration >= 40 && audioDuration <= 60;
   const videoValid = videoDuration !== null && videoDuration >= 6.5 && videoDuration <= 9;
@@ -536,6 +564,7 @@ function App() {
               <div><h2>Video hasil saya</h2><p>Semua video yang selesai dibuat dan thumbnail YouTube Anda.</p></div>
               <button className="history-refresh-button" onClick={() => setHistoryRefresh(value => value + 1)}>Muat ulang</button>
             </div>
+            <input ref={thumbnailInputRef} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={event => uploadCustomThumbnail(event.target.files?.[0])}/>
             {thumbnailNotice && <div className="inline-notice thumbnail-notice">{thumbnailNotice}</div>}
             {!session ? <div className="quotes-empty">Masuk ke akun untuk melihat hasil video Anda.</div>
               : historyLoading ? <div className="quotes-empty">Memuat hasil video…</div>
@@ -560,6 +589,7 @@ function App() {
                       <div className="video-result-menu-pop">
                         {item.signedUrl && <><a href={item.signedUrl} target="_blank" rel="noreferrer"><Play size={13}/> Tonton Video</a><a href={item.signedUrl} download="kubangkata-short.mp4"><Download size={13}/> Download MP4</a></>}
                         {item.thumbnailDownloadUrl && <a href={item.thumbnailDownloadUrl}><Download size={13}/> Download Thumbnail</a>}
+                        <button onClick={() => openThumbnailUpload(item)} disabled={thumbnailBusy === item.id}><Upload size={13}/>{thumbnailBusy === item.id ? 'Mengunggah…' : 'Upload Thumbnail'}</button>
                         {item.status === 'completed' && <button onClick={() => generateThumbnail(item)} disabled={thumbnailBusy === item.id}><Sparkles size={13}/>{thumbnailBusy === item.id ? 'Membuat…' : item.thumbnailUrl ? 'Buat ulang Thumbnail' : 'Buat Thumbnail Shorts'}</button>}
                         {item.status !== 'completed' && <span className="video-result-menu-status">{String(item.status || 'UNKNOWN').toUpperCase()}</span>}
                         {item.status === 'completed' && !item.signedUrl && <span className="video-result-menu-status">Tautan video belum tersedia</span>}

@@ -76,44 +76,93 @@ Deno.serve(async (req) => {
       .slice(0, 90);
     if (!headline) return json({ error: "AI tidak menghasilkan judul thumbnail." }, 502);
 
-    // Pilih art direction acak setiap kali thumbnail dibuat.
-    const visualThemes = [
-      "pegunungan luas saat matahari terbit, sosok kecil berjalan, fotografi sinematik hangat",
-      "kota neon saat hujan malam, pantulan lampu, siluet manusia, nuansa cyber-noir",
-      "dunia surealis dengan pulau melayang dan arsitektur mustahil, ilustrasi editorial imajinatif",
-      "desa tenang berkabut saat fajar, fotografi dokumenter natural dengan warna bumi",
-      "studio minimalis premium, objek pahatan artistik, ruang kosong luas, pencahayaan galeri",
-      "lautan luas dan awan badai dramatis, perahu kecil menghadap cakrawala, fotografi epik",
-      "perpustakaan kuno dengan rak buku menjulang dan berkas cahaya, suasana reflektif",
-      "kota futuristik dari kaca di atas awan, concept art fiksi ilmiah",
-      "gurun pasir dengan bayangan panjang dan satu orang berjalan, fotografi fine-art",
-      "taman botani setelah hujan, detail makro, warna alami cerah dan puitis",
-      "fotografi jalanan hitam putih, bayangan tegas, siluet candid, gaya editorial abadi",
-      "ilustrasi paper-cut berlapis, bentuk geometris berwarna, tekstur kerajinan tangan",
-      "taman bergaya Jepang yang tenang, jalan batu dan kolam koi, cahaya pagi lembut",
-      "jalan pegunungan berkelok menembus kabut, sudut pandang aerial sinematik",
-      "patung abstrak 3D kontemporer, geometri ekspresif, pencahayaan galeri",
-      "kedai kopi kecil yang hangat di balik jendela hujan, fotografi slice-of-life",
-      "astronaut kecil di antara nebula bercahaya, karya seni eksplorasi luar angkasa",
-      "atap gedung kota bermandikan matahari sore, bayangan panjang, editorial optimistis",
-      "jalur hutan misterius dengan kunang-kunang, realisme magis, cahaya hijau lembut",
-      "kolase editorial modern dengan tekstur kertas, potongan fotografi dan bentuk grafis"
-    ];
-    const randomBytes = new Uint32Array(1);
-    crypto.getRandomValues(randomBytes);
-    const visualTheme = visualThemes[randomBytes[0] % visualThemes.length];
+    // Kombinasi dinamis: setiap sumbu dipilih secara independen pada setiap generasi.
+    // Kombinasi lintas kategori menghasilkan variasi jauh lebih besar daripada daftar tema tetap.
+    const visualAxes: Record<string, string[]> = {
+      environments: [
+        "misty mountain ridge", "rainy neon megacity", "quiet fishing village", "vast desert dunes",
+        "tropical rainforest", "ancient stone library", "coastal cliffs", "snow-covered forest",
+        "futuristic glass city", "sunlit rooftop", "underground metro station", "bamboo garden",
+        "open ocean", "volcanic landscape", "old European street", "floating surreal islands",
+        "minimalist gallery", "rural rice fields", "night market", "cloud kingdom",
+        "abandoned greenhouse", "busy crosswalk", "remote lighthouse", "canyon at golden hour",
+        "Japanese-inspired courtyard", "space nebula", "quiet bedroom by a window", "winding country road",
+        "botanical conservatory", "abstract architectural space"
+      ],
+      artStyles: [
+        "cinematic photorealism", "fine-art photography", "documentary photography", "editorial fashion photography",
+        "surrealist painting", "premium 3D render", "layered paper-cut illustration", "watercolor illustration",
+        "ink and charcoal artwork", "retro-futurist concept art", "Japanese woodblock-inspired art",
+        "minimalist graphic design", "analog film photography", "dreamlike magical realism",
+        "bold contemporary collage", "isometric illustration", "hyperreal macro photography",
+        "cinematic matte painting", "soft pastel illustration", "architectural visualization"
+      ],
+      palettes: [
+        "warm amber and deep brown", "teal and burnt orange", "emerald and muted gold",
+        "indigo and silver", "crimson and charcoal", "soft cream and sage", "monochrome black and white",
+        "violet and electric cyan", "terracotta and dusty pink", "ice blue and graphite",
+        "sunset coral and navy", "forest green and copper", "muted earth tones", "vivid primary colors",
+        "champagne gold and midnight blue", "lavender and warm peach", "deep ocean blue", "natural greens"
+      ],
+      lighting: [
+        "dramatic chiaroscuro", "soft sunrise glow", "golden-hour backlight", "moody rainy reflections",
+        "volumetric god rays", "soft overcast daylight", "neon rim lighting", "moonlit atmosphere",
+        "warm practical lights", "hard noon sunlight", "candlelit ambience", "studio spotlight",
+        "mist-diffused light", "silhouette against bright horizon", "subtle bioluminescence"
+      ],
+      camera: [
+        "extreme wide establishing shot", "low-angle heroic perspective", "top-down aerial view",
+        "intimate close-up with shallow depth of field", "off-center editorial composition",
+        "symmetrical architectural framing", "over-the-shoulder perspective", "wide lens environmental portrait",
+        "macro detail foreground", "long-lens compressed perspective", "dynamic diagonal composition",
+        "negative-space composition with subject near lower third", "silhouette framed against the horizon"
+      ],
+      visualMetaphors: [
+        "a tiny person facing an immense horizon", "a bridge connecting two distant places",
+        "a seedling growing through cracked concrete", "a single lit window in a dark building",
+        "a winding staircase ascending into light", "a paper boat crossing a vast puddle",
+        "a lantern glowing in deep fog", "a doorway opening into a bright landscape",
+        "a lone tree standing through changing seasons", "ripples spreading across still water",
+        "a kite rising against strong wind", "a path splitting into several directions",
+        "a clock casting an unusually long shadow", "a small flower emerging between stones",
+        "a reflection revealing a different world", "a traveler pausing at a crossroads",
+        "a candle illuminating a large dark room", "a mountain path disappearing into clouds",
+        "a repaired ceramic object with visible golden seams", "a bird leaving an open cage"
+      ],
+      compositions: [
+        "strong visual hierarchy and generous clean space for headline typography",
+        "layered foreground, middle ground and atmospheric background",
+        "bold subject silhouette with graphic negative space",
+        "asymmetric balance and editorial framing",
+        "foreground framing elements guiding the eye toward the subject",
+        "large-scale environment with a small meaningful focal subject",
+        "graphic geometric framing with a clear central focal point",
+        "cinematic depth with a softly blurred distant background"
+      ]
+    };
+
+    const randomIndex = (length: number): number => {
+      const bytes = new Uint32Array(1);
+      crypto.getRandomValues(bytes);
+      return bytes[0] % length;
+    };
+    const selectedVisual = Object.entries(visualAxes).map(([axis, options]) =>
+      axis + ": " + options[randomIndex(options.length)]
+    ).join("\\n");
+    const visualTheme = selectedVisual;
 
     const prompt = [
-      "Create a distinctive premium vertical YouTube Shorts thumbnail for an Indonesian inspirational quote video.",
-      "Exact portrait 9:16 composition, 1152x2048 pixels. Use this specific visual art direction: " + visualTheme + ".",
-      "Every generation must feel like a different creative concept. Avoid repeating generic purple cinematic backgrounds, the same mountain silhouette, or the same centered composition. Vary environment, subject, camera angle, lighting, depth and color palette.",
-      "Interpret the quote meaning through a clear visual metaphor. Category: " + project.category + ". Quote meaning: " + project.quote_text,
+      "Create a highly distinctive premium vertical YouTube Shorts thumbnail for an Indonesian inspirational quote video.",
+      "Exact portrait 9:16 composition, 1152x2048 pixels.",
+      "Use this newly randomized art direction as a coordinated creative brief. Do not ignore or replace it with a generic template:",
+      visualTheme,
+      "Interpret the actual meaning of the quote with a thoughtful, emotionally clear visual metaphor. Category: " + project.category + ". Quote meaning: " + project.quote_text,
+      "Make each generation visually independent: do not reuse the same scene layout, central subject, generic purple gradient, stock background, or repeated mountain silhouette. Invent a fresh scene that fits this quote.",
       "Display ONLY this exact Indonesian headline as the dominant large typography, with correct spelling: " + JSON.stringify(headline),
       "The headline is a short editorial title inspired by the quote, NOT the quote itself. Never display the original quote, any excerpt from it, or additional text.",
       "Add a small elegant channel signature reading KUBANGKATA. Keep headline and logo within generous safe margins. No extra words, no watermark, no mockup, no border.",
-      "Make the image polished, readable at phone size, visually rich but uncluttered, with strong headline contrast."
-    ].join("\n");
-
+      "Ensure polished professional art direction, strong headline contrast, legibility at phone size, and a visually uncluttered result."
+    ].join("\\n");
     const imageResponse = await fetch("https://api.openai.com/v1/images/generations", {
       method: "POST",
       headers: { Authorization: `Bearer ${openAiKey}`, "Content-Type": "application/json" },

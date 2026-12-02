@@ -76,13 +76,42 @@ Deno.serve(async (req) => {
       .slice(0, 90);
     if (!headline) return json({ error: "AI tidak menghasilkan judul thumbnail." }, 502);
 
+    // Pilih art direction acak setiap kali thumbnail dibuat.
+    const visualThemes = [
+      "pegunungan luas saat matahari terbit, sosok kecil berjalan, fotografi sinematik hangat",
+      "kota neon saat hujan malam, pantulan lampu, siluet manusia, nuansa cyber-noir",
+      "dunia surealis dengan pulau melayang dan arsitektur mustahil, ilustrasi editorial imajinatif",
+      "desa tenang berkabut saat fajar, fotografi dokumenter natural dengan warna bumi",
+      "studio minimalis premium, objek pahatan artistik, ruang kosong luas, pencahayaan galeri",
+      "lautan luas dan awan badai dramatis, perahu kecil menghadap cakrawala, fotografi epik",
+      "perpustakaan kuno dengan rak buku menjulang dan berkas cahaya, suasana reflektif",
+      "kota futuristik dari kaca di atas awan, concept art fiksi ilmiah",
+      "gurun pasir dengan bayangan panjang dan satu orang berjalan, fotografi fine-art",
+      "taman botani setelah hujan, detail makro, warna alami cerah dan puitis",
+      "fotografi jalanan hitam putih, bayangan tegas, siluet candid, gaya editorial abadi",
+      "ilustrasi paper-cut berlapis, bentuk geometris berwarna, tekstur kerajinan tangan",
+      "taman bergaya Jepang yang tenang, jalan batu dan kolam koi, cahaya pagi lembut",
+      "jalan pegunungan berkelok menembus kabut, sudut pandang aerial sinematik",
+      "patung abstrak 3D kontemporer, geometri ekspresif, pencahayaan galeri",
+      "kedai kopi kecil yang hangat di balik jendela hujan, fotografi slice-of-life",
+      "astronaut kecil di antara nebula bercahaya, karya seni eksplorasi luar angkasa",
+      "atap gedung kota bermandikan matahari sore, bayangan panjang, editorial optimistis",
+      "jalur hutan misterius dengan kunang-kunang, realisme magis, cahaya hijau lembut",
+      "kolase editorial modern dengan tekstur kertas, potongan fotografi dan bentuk grafis"
+    ];
+    const randomBytes = new Uint32Array(1);
+    crypto.getRandomValues(randomBytes);
+    const visualTheme = visualThemes[randomBytes[0] % visualThemes.length];
+
     const prompt = [
-      "Create a premium vertical YouTube Shorts thumbnail for an Indonesian inspirational quote video.",
-      "Exact portrait 9:16 composition, 1152x2048 pixels. Cinematic photorealistic background, dramatic lighting, rich contrast, polished professional creator-channel design.",
+      "Create a distinctive premium vertical YouTube Shorts thumbnail for an Indonesian inspirational quote video.",
+      "Exact portrait 9:16 composition, 1152x2048 pixels. Use this specific visual art direction: " + visualTheme + ".",
+      "Every generation must feel like a different creative concept. Avoid repeating generic purple cinematic backgrounds, the same mountain silhouette, or the same centered composition. Vary environment, subject, camera angle, lighting, depth and color palette.",
+      "Interpret the quote meaning through a clear visual metaphor. Category: " + project.category + ". Quote meaning: " + project.quote_text,
       "Display ONLY this exact Indonesian headline as the dominant large typography, with correct spelling: " + JSON.stringify(headline),
       "The headline is a short editorial title inspired by the quote, NOT the quote itself. Never display the original quote, any excerpt from it, or additional text.",
       "Add a small elegant channel signature reading KUBANGKATA. Keep headline and logo within generous safe margins. No extra words, no watermark, no mockup, no border.",
-      "Category mood: " + project.category + ". Make the background visually relevant to the meaning of the quote."
+      "Make the image polished, readable at phone size, visually rich but uncluttered, with strong headline contrast."
     ].join("\n");
 
     const imageResponse = await fetch("https://api.openai.com/v1/images/generations", {

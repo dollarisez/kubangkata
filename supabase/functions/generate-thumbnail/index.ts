@@ -200,6 +200,17 @@ Deno.serve(async (req) => {
     });
     if (uploadError) return json({ error: "Gambar dibuat tetapi gagal disimpan: " + uploadError.message }, 500);
 
+    const { error: usageLogError } = await admin.from("thumbnail_usage_logs").insert({
+      user_id: authData.user.id,
+      project_id: project.id,
+      usage,
+      total_tokens: usage.total_tokens,
+      text_total_tokens: usage.text_total_tokens,
+      image_total_tokens: usage.image_total_tokens,
+      estimated_cost_usd: usage.estimated_cost_usd
+    });
+    if (usageLogError) return json({ error: "Thumbnail tersimpan tetapi pencatatan pemakaian gagal: " + usageLogError.message }, 500);
+
     const { error: updateError } = await admin.from("video_projects")
       .update({
         thumbnail_path: path,

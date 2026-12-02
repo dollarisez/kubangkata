@@ -5,6 +5,7 @@ import subprocess
 import tempfile
 import time
 import traceback
+from functools import lru_cache
 from pathlib import Path
 from urllib.parse import quote
 
@@ -180,8 +181,9 @@ def wrap_text(text, font, max_width, draw):
     return lines
 
 
-def draw_channel_logo(frame):
-    """Composite the supplied transparent PNG logo at the bottom-center of each frame."""
+@lru_cache(maxsize=1)
+def load_channel_logo():
+    """Load and scale the transparent channel logo once per worker process."""
     logo_path = Path(__file__).resolve().parent / "assets" / "kubangkata-logo.png"
     if not logo_path.is_file():
         raise RuntimeError(f"Logo KUBANGKATA tidak ditemukan: {logo_path}")
@@ -190,7 +192,12 @@ def draw_channel_logo(frame):
     max_width, max_height = 440, 160
     scale = min(max_width / logo.width, max_height / logo.height, 1.0)
     target_size = (max(1, round(logo.width * scale)), max(1, round(logo.height * scale)))
-    logo = logo.resize(target_size, Image.Resampling.LANCZOS)
+    return logo.resize(target_size, Image.Resampling.LANCZOS)
+
+
+def draw_channel_logo(frame):
+    """Composite the supplied transparent PNG logo at the bottom-center of each frame."""
+    logo = load_channel_logo()
     x = (WIDTH - logo.width) // 2
     y = HEIGHT - logo.height - 72
     frame.alpha_composite(logo, (x, y))

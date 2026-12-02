@@ -12,4 +12,5 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY worker.py .
+COPY assets/ ./assets/
 CMD ["python", "worker.py"]

@@ -188,3 +188,10 @@
 .dashboard-login h2{margin:16px 0 6px;font-size:18px}.dashboard-login p{max-width:380px;color:#8f9bb1;font-size:11px;line-height:1.7;margin:0 0 17px}
 @media(max-width:1000px){.dashboard-stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.dashboard-usage-grid{grid-template-columns:1fr}}
 @media(max-width:560px){.dashboard-stat-grid{gap:8px}.dashboard-stat-card{padding:13px}.dashboard-stat-card>strong{font-size:23px}.dashboard-stat-card>span{font-size:7px}.dashboard-stat-icon{width:28px;height:28px;right:9px;top:9px}.dashboard-token-total{font-size:28px}.dashboard-token-breakdown{gap:7px}.dashboard-token-breakdown>div{padding:9px}.dashboard-token-breakdown span{font-size:8px}.dashboard-token-breakdown strong{font-size:12px}.dashboard-panel-heading h2{font-size:13px}.dashboard-recent-row{gap:8px}.dashboard-status{font-size:6px;padding:4px 5px}}
+
+
+/* Dashboard refresh action: match the dark studio theme */
+.dashboard-panel-heading .history-refresh-button{flex-shrink:0;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:30px;padding:7px 11px;border:1px solid #9275ff55;border-radius:7px;background:#9275ff14;color:#c9beff;font:inherit;font-size:9px;font-weight:600;white-space:nowrap;transition:background .18s,border-color .18s,color .18s}
+.dashboard-panel-heading .history-refresh-button:hover{border-color:#a995ff99;background:#9275ff26;color:#eee9ff}
+.dashboard-panel-heading .history-refresh-button:focus-visible{outline:2px solid #a995ff;outline-offset:2px}
+@media(max-width:560px){.dashboard-panel-heading .history-refresh-button{min-height:28px;padding:6px 9px}}

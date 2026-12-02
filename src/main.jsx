@@ -34,6 +34,7 @@ function App() {
   const [authNotice, setAuthNotice] = useState('');
   const [renderHistory, setRenderHistory] = useState([]);
   const [dashboardRows, setDashboardRows] = useState([]);
+  const [dashboardUsageLogs, setDashboardUsageLogs] = useState([]);
   const [dashboardLoading, setDashboardLoading] = useState(false);
   const [dashboardError, setDashboardError] = useState('');
   const [historyLoading, setHistoryLoading] = useState(false);
@@ -179,6 +180,7 @@ function App() {
     const loadDashboard = async () => {
       if (!session?.user?.id || !supabase) {
         setDashboardRows([]);
+        setDashboardUsageLogs([]);
         setDashboardLoading(false);
         return;
       }
@@ -197,11 +199,26 @@ function App() {
           allRows.push(...(data || []));
           if (!data || data.length < pageSize) break;
         }
-        if (active) setDashboardRows(allRows);
+        const usageRows = [];
+        for (let offset = 0; ; offset += pageSize) {
+          const { data, error } = await supabase.from('thumbnail_usage_logs')
+            .select('id, total_tokens, text_total_tokens, image_total_tokens, estimated_cost_usd, created_at')
+            .eq('user_id', session.user.id)
+            .order('created_at', { ascending: false })
+            .range(offset, offset + pageSize - 1);
+          if (error) throw error;
+          usageRows.push(...(data || []));
+          if (!data || data.length < pageSize) break;
+        }
+        if (active) {
+          setDashboardRows(allRows);
+          setDashboardUsageLogs(usageRows);
+        }
       } catch (error) {
         if (active) {
           setDashboardError('Gagal memuat ringkasan dashboard: ' + (error.message || 'Kesalahan tidak diketahui.'));
           setDashboardRows([]);
+          setDashboardUsageLogs([]);
         }
       } finally {
         if (active) setDashboardLoading(false);
@@ -582,11 +599,11 @@ function App() {
                   const total = dashboardRows.length;
                   const completed = dashboardRows.filter(row => row.status === 'completed').length;
                   const videoOk = dashboardRows.filter(row => row.is_video_ok).length;
-                  const thumbnailCount = dashboardRows.filter(row => row.thumbnail_generated_at || row.thumbnail_usage).length;
-                  const tokenText = dashboardRows.reduce((sum, row) => sum + Number(row.thumbnail_usage?.text_total_tokens || 0), 0);
-                  const tokenImage = dashboardRows.reduce((sum, row) => sum + Number(row.thumbnail_usage?.image_total_tokens || 0), 0);
-                  const tokenTotal = dashboardRows.reduce((sum, row) => sum + Number(row.thumbnail_usage?.total_tokens || 0), 0);
-                  const cost = dashboardRows.reduce((sum, row) => sum + Number(row.thumbnail_cost_usd || row.thumbnail_usage?.estimated_cost_usd || 0), 0);
+                  const thumbnailCount = dashboardUsageLogs.length;
+                  const tokenText = dashboardUsageLogs.reduce((sum, row) => sum + Number(row.text_total_tokens || 0), 0);
+                  const tokenImage = dashboardUsageLogs.reduce((sum, row) => sum + Number(row.image_total_tokens || 0), 0);
+                  const tokenTotal = dashboardUsageLogs.reduce((sum, row) => sum + Number(row.total_tokens || 0), 0);
+                  const cost = dashboardUsageLogs.reduce((sum, row) => sum + Number(row.estimated_cost_usd || 0), 0);
                   const recent = dashboardRows.slice(0, 5);
                   return <>
                     <div className="dashboard-stat-grid">
@@ -774,7 +791,7 @@ function App() {
 
 createRoot(document.getElementById('root')).render(<App />);
  + cost.toFixed(6)}</strong></div>
-                        <p className="dashboard-footnote">Akumulasi pemakaian yang tercatat sejak fitur pencatatan token aktif. Biaya merupakan estimasi berdasarkan tarif model.</p>
+                        <p className="dashboard-footnote">Akumulasi seluruh proses pembuatan thumbnail AI yang tercatat. Biaya merupakan estimasi berdasarkan tarif model.</p>
                       </article>
                       <article className="panel dashboard-usage-card dashboard-cost-card">
                         <div className="dashboard-panel-heading"><div><span className="eyebrow">RINGKASAN PEMAKAIAN</span><h2>Aktivitas thumbnail</h2></div><Sparkles size={18}/></div>

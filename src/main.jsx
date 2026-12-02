@@ -617,7 +617,27 @@ function App() {
                         <div className="dashboard-panel-heading"><div><span className="eyebrow">OPENAI API USAGE</span><h2>Pemakaian token AI</h2></div><span className="dashboard-live-tag">THUMBNAIL</span></div>
                         <div className="dashboard-token-total">{dashboardLoading ? '—' : tokenTotal.toLocaleString('id-ID')} <small>total token</small></div>
                         <div className="dashboard-token-breakdown"><div><span>GPT-4.1-mini · teks</span><strong>{dashboardLoading ? '—' : tokenText.toLocaleString('id-ID')}</strong></div><div><span>GPT-Image-2 · gambar</span><strong>{dashboardLoading ? '—' : tokenImage.toLocaleString('id-ID')}</strong></div></div>
-                        <div className="dashboard-cost-row"><span>Estimasi total biaya API</span><strong>{dashboardLoading ? '—' : 'US
+
+                        <div className="dashboard-cost-row"><span>Estimasi total biaya API</span><strong>{dashboardLoading ? '—' : 'US$' + cost.toFixed(6)}</strong></div>
+                        <p className="dashboard-footnote">Akumulasi seluruh proses pembuatan thumbnail AI yang tercatat. Biaya merupakan estimasi berdasarkan tarif model.</p>
+                      </article>
+                      <article className="panel dashboard-usage-card dashboard-cost-card">
+                        <div className="dashboard-panel-heading"><div><span className="eyebrow">RINGKASAN PEMAKAIAN</span><h2>Aktivitas thumbnail</h2></div><Sparkles size={18}/></div>
+                        <div className="dashboard-mini-metric"><span>Thumbnail AI dibuat</span><strong>{dashboardLoading ? '—' : thumbnailCount.toLocaleString('id-ID')}</strong></div>
+                        <div className="dashboard-mini-metric"><span>Rata-rata token / thumbnail</span><strong>{dashboardLoading || !thumbnailCount ? '—' : Math.round(tokenTotal / thumbnailCount).toLocaleString('id-ID')}</strong></div>
+                        <div className="dashboard-mini-metric"><span>Rata-rata biaya / thumbnail</span><strong>{dashboardLoading || !thumbnailCount ? '—' : 'US$' + (cost / thumbnailCount).toFixed(6)}</strong></div>
+                        <p className="dashboard-footnote">Upload thumbnail manual tidak memakai token AI dan tidak masuk hitungan ini.</p>
+                      </article>
+                    </div>
+                    <section className="panel dashboard-recent">
+                      <div className="dashboard-panel-heading"><div><span className="eyebrow">AKTIVITAS TERBARU</span><h2>Proyek terbaru</h2></div><button className="history-refresh-button" onClick={() => setHistoryRefresh(value => value + 1)}>Muat ulang</button></div>
+                      {dashboardError ? <div className="quotes-empty">{dashboardError}</div> : recent.length === 0 ? <div className="quotes-empty">{dashboardLoading ? 'Memuat ringkasan…' : 'Belum ada proyek video. Mulai dari menu Buat Video.'}</div> : <div className="dashboard-recent-list">{recent.map(row => <div className="dashboard-recent-row" key={row.id}><div className="dashboard-recent-icon"><Film size={15}/></div><div className="dashboard-recent-copy"><strong>{row.quote_text || 'Video tanpa judul'}</strong><span>{row.category || 'Tanpa kategori'} · {new Date(row.created_at).toLocaleDateString('id-ID')}</span></div><span className={'dashboard-status ' + (row.status === 'completed' ? 'done' : '')}>{row.status === 'completed' ? 'SELESAI' : String(row.status || '—').toUpperCase()}</span></div>)}</div>}
+                    </section>
+                  </>;
+                })()}
+              </>}
+          </section>
+          <div className={'stats-row ' + (activeNav !== 'Buat Video' ? 'history-mode-hidden' : '')}>
             <div className="stat-card"><div className="stat-icon purple"><Clapperboard size={17}/></div><div><span>FORMAT OUTPUT</span><strong>Shorts 9:16</strong></div></div>
             <div className="stat-card"><div className="stat-icon blue"><Clock3 size={17}/></div><div><span>DURASI MUSIK</span><strong>40–60 detik</strong></div></div>
             <div className="stat-card"><div className="stat-icon amber"><AudioLines size={17}/></div><div><span>EFEK TULISAN</span><strong>Typewriter</strong></div></div>

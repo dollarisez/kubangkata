@@ -180,34 +180,22 @@ def wrap_text(text, font, max_width, draw):
     return lines
 
 
-def draw_channel_logo(painter):
-    """Draw the persistent KubangKata channel wordmark at the bottom of each frame."""
-    script_path = "/usr/share/fonts/truetype/dejavu/DejaVuSerifCondensed-Italic.ttf"
-    bold_script_path = "/usr/share/fonts/truetype/dejavu/DejaVuSerifCondensed-BoldItalic.ttf"
-    white_font = ImageFont.truetype(script_path, 78)
-    gold_font = ImageFont.truetype(bold_script_path, 82)
-    first, second = "Kubang", "Kata"
-    first_box = painter.textbbox((0, 0), first, font=white_font)
-    second_box = painter.textbbox((0, 0), second, font=gold_font)
-    feather_space = 92
-    total_width = (first_box[2] - first_box[0]) + (second_box[2] - second_box[0]) + feather_space
-    x = (WIDTH - total_width) // 2
-    y = int(HEIGHT * 0.895)
-    painter.text((x + 3, y + 5), first, font=white_font, fill=(0, 0, 0, 190))
-    painter.text((x, y), first, font=white_font, fill=(255, 255, 255, 255), stroke_width=2, stroke_fill=(25, 20, 18, 210))
-    x += first_box[2] - first_box[0] - 2
-    painter.text((x + 3, y + 5), second, font=gold_font, fill=(0, 0, 0, 190))
-    painter.text((x, y), second, font=gold_font, fill=(255, 190, 35, 255), stroke_width=2, stroke_fill=(55, 35, 8, 230))
-    x += second_box[2] - second_box[0] + 8
-    base_x, base_y = x + 16, y + 73
-    tip_x, tip_y = x + 72, y - 7
-    painter.line((base_x, base_y, tip_x, tip_y), fill=(255, 190, 35, 255), width=5)
-    painter.polygon([(tip_x, tip_y), (tip_x + 12, tip_y - 18), (tip_x + 8, tip_y + 8), (base_x + 4, base_y + 8)], fill=(238, 166, 27, 245))
-    for offset in range(4):
-        start_x = base_x + 9 + offset * 8
-        start_y = base_y - 10 - offset * 10
-        painter.line((start_x, start_y, start_x + 23, start_y - 22), fill=(255, 220, 125, 235), width=2)
-    painter.line((int(WIDTH * 0.30), y + 91, int(WIDTH * 0.70), y + 91), fill=(238, 166, 27, 220), width=3)
+def draw_channel_logo(frame):
+    """Composite the supplied transparent PNG logo at the bottom-center of each frame."""
+    logo_path = Path(__file__).resolve().parent / "assets" / "kubangkata-logo.png"
+    if not logo_path.is_file():
+        raise RuntimeError(f"Logo KUBANGKATA tidak ditemukan: {logo_path}")
+    with Image.open(logo_path) as source:
+        logo = source.convert("RGBA")
+    max_width, max_height = 440, 160
+    scale = min(max_width / logo.width, max_height / logo.height, 1.0)
+    target_size = (max(1, round(logo.width * scale)), max(1, round(logo.height * scale)))
+    logo = logo.resize(target_size, Image.Resampling.LANCZOS)
+    x = (WIDTH - logo.width) // 2
+    y = HEIGHT - logo.height - 72
+    frame.alpha_composite(logo, (x, y))
+
+
 
 
 def make_typewriter_sequence(text, speed_ms, duration, folder, project):
@@ -245,7 +233,7 @@ def make_typewriter_sequence(text, speed_ms, duration, folder, project):
                 painter.text((x, y), line, font=font, fill=text_fill, stroke_width=10, stroke_fill=(4, 22, 31, 255))
                 painter.text((x, y), line, font=font, fill=text_fill, stroke_width=2, stroke_fill=(16, 89, 111, 255))
                 y += line_height
-            draw_channel_logo(painter)
+            draw_channel_logo(image)
             image_path = folder / f"stage_{count:04d}.png"
             image.save(image_path, optimize=True)
             listing.write(f"file '{image_path.as_posix()}'\n")

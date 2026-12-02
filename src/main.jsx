@@ -44,6 +44,7 @@ function App() {
   const [thumbnailBusy, setThumbnailBusy] = useState('');
   const [thumbnailNotice, setThumbnailNotice] = useState('');
   const [projectActionBusy, setProjectActionBusy] = useState('');
+  const [bulkDownloadBusy, setBulkDownloadBusy] = useState('');
   const [thumbnailUploadProject, setThumbnailUploadProject] = useState(null);
   const [renderSubmitting, setRenderSubmitting] = useState(false);
   const [renderSubmission, setRenderSubmission] = useState(null);
@@ -307,6 +308,43 @@ function App() {
     } catch (error) { setThumbnailNotice('Gagal menghapus video: ' + (error.message || 'Kesalahan tidak diketahui.')); }
     finally { setProjectActionBusy(''); }
   };
+  const downloadAllVideoOk = async (kind) => {
+    const items = renderHistory.filter(item => item.is_video_ok && item.status === 'completed' && (kind === 'video' ? item.signedUrl : item.thumbnailDownloadUrl));
+    if (!items.length) {
+      setThumbnailNotice(kind === 'video' ? 'Belum ada file MP4 Video OK yang siap diunduh.' : 'Belum ada thumbnail Video OK yang siap diunduh.');
+      return;
+    }
+    if (bulkDownloadBusy) return;
+    setBulkDownloadBusy(kind);
+    let completed = 0;
+    const label = kind === 'video' ? 'video' : 'thumbnail';
+    setThumbnailNotice('Menyiapkan ' + items.length + ' ' + label + ' untuk diunduh…');
+    try {
+      for (const [index, item] of items.entries()) {
+        const url = kind === 'video' ? item.signedUrl : item.thumbnailDownloadUrl;
+        const response = await fetch(url);
+        if (!response.ok) throw new Error('Gagal mengambil ' + label + ' ke-' + (index + 1) + '.');
+        const blob = await response.blob();
+        const objectUrl = URL.createObjectURL(blob);
+        const anchor = document.createElement('a');
+        anchor.href = objectUrl;
+        anchor.download = kind === 'video' ? 'kubangkata-' + item.id + '.mp4' : 'kubangkata-thumbnail-' + item.id + '.png';
+        document.body.appendChild(anchor);
+        anchor.click();
+        anchor.remove();
+        window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60000);
+        completed += 1;
+        setThumbnailNotice('Mengunduh ' + label + ': ' + completed + '/' + items.length);
+        await new Promise(resolve => window.setTimeout(resolve, 350));
+      }
+      setThumbnailNotice('Selesai. ' + completed + ' ' + label + ' Video OK sudah dikirim ke unduhan browser.');
+    } catch (error) {
+      setThumbnailNotice('Unduhan berhenti setelah ' + completed + ' dari ' + items.length + ' file. ' + (error.message || 'Periksa koneksi lalu coba lagi.'));
+    } finally {
+      setBulkDownloadBusy('');
+    }
+  };
+
   const generateThumbnail = async (project) => {
     if (!session?.user?.id) { setAuthOpen(true); return; }
     if (!supabase) { setThumbnailNotice('Koneksi database belum siap. Muat ulang halaman lalu coba lagi.'); return; }
@@ -767,6 +805,14 @@ function App() {
             <div className="panel-heading">
               <div className="step-number"><Film size={16}/></div>
               <div><h2>{activeNav === 'Video OK' ? 'Video OK' : 'Video hasil saya'}</h2><p>{activeNav === 'Video OK' ? 'Video yang Anda pindahkan secara manual ke folder Video OK.' : 'Semua video hasil render. Pindahkan video pilihan Anda ke Video OK.'}</p></div>
+              {activeNav === 'Video OK' && <div className="video-ok-download-actions">
+                <button type="button" className="button-secondary" onClick={() => downloadAllVideoOk('video')} disabled={Boolean(bulkDownloadBusy) || !renderHistory.some(item => item.is_video_ok && item.status === 'completed' && item.signedUrl)}>
+                  <Download size={15}/>{bulkDownloadBusy === 'video' ? 'Mengunduh video…' : 'Download Semua MP4'}
+                </button>
+                <button type="button" className="button-secondary" onClick={() => downloadAllVideoOk('thumbnail')} disabled={Boolean(bulkDownloadBusy) || !renderHistory.some(item => item.is_video_ok && item.status === 'completed' && item.thumbnailDownloadUrl)}>
+                  <Download size={15}/>{bulkDownloadBusy === 'thumbnail' ? 'Mengunduh thumbnail…' : 'Download Semua Thumbnail'}
+                </button>
+              </div>}
               <button className="history-refresh-button" onClick={() => setHistoryRefresh(value => value + 1)}>Muat ulang</button>
             </div>
             {activeNav === 'Hasil Video' && <div className="history-category-tabs" role="tablist" aria-label="Filter kategori video">

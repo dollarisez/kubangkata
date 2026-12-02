@@ -28,6 +28,7 @@ function formatTime(seconds) {
 
 function App() {
   const [activeNav, setActiveNav] = useState('Buat Video');
+  const [historyCategory, setHistoryCategory] = useState('Semua');
   const [session, setSession] = useState(null);
   const [authOpen, setAuthOpen] = useState(false);
   const [authNotice, setAuthNotice] = useState('');
@@ -620,13 +621,16 @@ function App() {
               <div><h2>{activeNav === 'Video OK' ? 'Video OK' : 'Video hasil saya'}</h2><p>{activeNav === 'Video OK' ? 'Video yang Anda pindahkan secara manual ke folder Video OK.' : 'Semua video hasil render. Pindahkan video pilihan Anda ke Video OK.'}</p></div>
               <button className="history-refresh-button" onClick={() => setHistoryRefresh(value => value + 1)}>Muat ulang</button>
             </div>
+            {activeNav === 'Hasil Video' && <div className="history-category-tabs" role="tablist" aria-label="Filter kategori video">
+              {['Semua', 'Kehidupan', 'Renungan', 'Motivasi'].map(category => <button key={category} type="button" role="tab" aria-selected={historyCategory === category} className={historyCategory === category ? 'active' : ''} onClick={() => setHistoryCategory(category)}>{category}</button>)}
+            </div>}
             <input ref={thumbnailInputRef} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={event => uploadCustomThumbnail(event.target.files?.[0])}/>
             {thumbnailNotice && <div className="inline-notice thumbnail-notice">{thumbnailNotice}</div>}
             {!session ? <div className="quotes-empty">Masuk ke akun untuk melihat hasil video Anda.</div>
               : historyLoading ? <div className="quotes-empty">Memuat hasil video…</div>
               : historyError ? <div className="quotes-empty">{historyError}</div>
-              : (activeNav === 'Video OK' ? renderHistory.filter(item => item.is_video_ok) : renderHistory.filter(item => !item.is_video_ok)).length === 0 ? <div className="quotes-empty">{activeNav === 'Video OK' ? 'Belum ada video yang dipindahkan ke sini.' : 'Belum ada video di Hasil Video.'}</div>
-              : <div className="render-history-grid">{(activeNav === 'Video OK' ? renderHistory.filter(item => item.is_video_ok) : renderHistory.filter(item => !item.is_video_ok)).map(item => <article className="video-result-card" key={item.id}>
+              : (activeNav === 'Video OK' ? renderHistory.filter(item => item.is_video_ok) : renderHistory.filter(item => !item.is_video_ok)).filter(item => activeNav !== 'Hasil Video' || historyCategory === 'Semua' || item.category === historyCategory).length === 0 ? <div className="quotes-empty">{activeNav === 'Video OK' ? 'Belum ada video yang dipindahkan ke sini.' : 'Belum ada video di Hasil Video.'}</div>
+              : <div className="render-history-grid">{(activeNav === 'Video OK' ? renderHistory.filter(item => item.is_video_ok) : renderHistory.filter(item => !item.is_video_ok)).filter(item => activeNav !== 'Hasil Video' || historyCategory === 'Semua' || item.category === historyCategory).map(item => <article className="video-result-card" key={item.id}>
                   <a className="video-result-cover" href={item.signedUrl || undefined} target={item.signedUrl ? "_blank" : undefined} rel="noreferrer" aria-label="Tonton video">
                     {item.thumbnailUrl
                       ? <img src={item.thumbnailUrl} alt="Thumbnail video Shorts"/>

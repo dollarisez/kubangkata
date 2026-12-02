@@ -636,7 +636,7 @@ function App() {
                   </>;
                 })()}
               </>}
-          </section>
+          </section>}
           <div className={'stats-row ' + (activeNav !== 'Buat Video' ? 'history-mode-hidden' : '')}>
             <div className="stat-card"><div className="stat-icon purple"><Clapperboard size={17}/></div><div><span>FORMAT OUTPUT</span><strong>Shorts 9:16</strong></div></div>
             <div className="stat-card"><div className="stat-icon blue"><Clock3 size={17}/></div><div><span>DURASI MUSIK</span><strong>40–60 detik</strong></div></div>

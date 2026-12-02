@@ -258,9 +258,11 @@ function App() {
       if (!data?.thumbnail_path) throw new Error(data?.error || 'Generator tidak mengembalikan file thumbnail.');
       const usage = data.usage || {};
       const tokenCount = Number(usage.total_tokens || 0);
+      const textTokens = Number(usage.text_total_tokens || 0);
+      const imageTokens = Number(usage.image_total_tokens || 0);
       const costUsd = Number(usage.estimated_cost_usd || 0);
       const usageLabel = tokenCount
-        ? ` Pemakaian: ${tokenCount.toLocaleString('id-ID')} token · Estimasi biaya US${costUsd.toFixed(6)}.`
+        ? ` Token teks: ${textTokens.toLocaleString('id-ID')} · token gambar: ${imageTokens.toLocaleString('id-ID')} · total: ${tokenCount.toLocaleString('id-ID')} · estimasi biaya: US${costUsd.toFixed(6)}.`
         : ' Data token belum tersedia dari API.';
       setThumbnailNotice('Thumbnail Shorts berhasil dibuat.' + usageLabel);
       setHistoryRefresh(value => value + 1);

@@ -148,19 +148,27 @@ function App() {
       }
       setHistoryLoading(true);
       setHistoryError('');
-      const { data, error } = await supabase.from('video_projects')
-        .select('id, category, quote_text, status, output_bucket, output_path, output_duration_seconds, created_at, render_error, thumbnail_path, thumbnail_usage, thumbnail_cost_usd, thumbnail_generated_at, is_video_ok')
-        .eq('user_id', session.user.id)
-        .order('created_at', { ascending: false })
-        .limit(20);
+      const allProjects = [];
+      const pageSize = 1000;
+      let historyErrorResult = null;
+      for (let offset = 0; ; offset += pageSize) {
+        const { data, error } = await supabase.from('video_projects')
+          .select('id, category, quote_text, status, output_bucket, output_path, output_duration_seconds, created_at, render_error, thumbnail_path, thumbnail_usage, thumbnail_cost_usd, thumbnail_generated_at, is_video_ok')
+          .eq('user_id', session.user.id)
+          .order('created_at', { ascending: false })
+          .range(offset, offset + pageSize - 1);
+        if (error) { historyErrorResult = error; break; }
+        allProjects.push(...(data || []));
+        if (!data || data.length < pageSize) break;
+      }
       if (!active) return;
-      if (error) {
-        setHistoryError('Gagal memuat hasil video: ' + error.message);
+      if (historyErrorResult) {
+        setHistoryError('Gagal memuat hasil video: ' + historyErrorResult.message);
         setRenderHistory([]);
         setHistoryLoading(false);
         return;
       }
-      const projects = await Promise.all((data || []).map(async project => {
+      const projects = await Promise.all(allProjects.map(async project => {
         if (project.status !== 'completed' || !project.output_bucket || !project.output_path) return { ...project, signedUrl: '', thumbnailUrl: '' };
         const { data: signed, error: signedError } = await supabase.storage
           .from(project.output_bucket).createSignedUrl(project.output_path, 60 * 60);

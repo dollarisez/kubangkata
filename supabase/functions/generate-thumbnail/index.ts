@@ -148,6 +148,47 @@ Deno.serve(async (req) => {
     const base64 = imageResult?.data?.[0]?.b64_json;
     if (!base64) return json({ error: "OpenAI tidak mengembalikan file gambar." }, 502);
 
+    // Simpan pemakaian token aktual dari kedua panggilan OpenAI.
+    const numberOrZero = (value: unknown) => Number.isFinite(Number(value)) ? Number(value) : 0;
+    const textInputTokens = numberOrZero(titleResult?.usage?.prompt_tokens);
+    const textOutputTokens = numberOrZero(titleResult?.usage?.completion_tokens);
+    const imageInputTokens = numberOrZero(imageResult?.usage?.input_tokens);
+    const imageOutputTokens = numberOrZero(imageResult?.usage?.output_tokens);
+    const imageInputTextTokens = numberOrZero(imageResult?.usage?.input_tokens_details?.text_tokens);
+    const imageInputImageTokens = numberOrZero(imageResult?.usage?.input_tokens_details?.image_tokens);
+    const imageOutputImageTokens = numberOrZero(imageResult?.usage?.output_tokens_details?.image_tokens) || imageOutputTokens;
+    const imageOutputTextTokens = numberOrZero(imageResult?.usage?.output_tokens_details?.text_tokens);
+    const textCostUsd = (textInputTokens * 0.40 + textOutputTokens * 1.60) / 1_000_000;
+    const imageCostUsd = (
+      imageInputTextTokens * 2.50 +
+      imageInputImageTokens * 4.00 +
+      imageOutputImageTokens * 15.00
+    ) / 1_000_000;
+    const estimatedCostUsd = textCostUsd + imageCostUsd;
+    const usage = {
+      text_model: "gpt-4.1-mini",
+      text_prompt_tokens: textInputTokens,
+      text_completion_tokens: textOutputTokens,
+      text_total_tokens: numberOrZero(titleResult?.usage?.total_tokens) || textInputTokens + textOutputTokens,
+      image_model: "gpt-image-2",
+      image_input_tokens: imageInputTokens,
+      image_input_text_tokens: imageInputTextTokens,
+      image_input_image_tokens: imageInputImageTokens,
+      image_output_tokens: imageOutputTokens,
+      image_output_image_tokens: imageOutputImageTokens,
+      image_output_text_tokens: imageOutputTextTokens,
+      image_total_tokens: numberOrZero(imageResult?.usage?.total_tokens) || imageInputTokens + imageOutputTokens,
+      total_tokens: textInputTokens + textOutputTokens + imageInputTokens + imageOutputTokens,
+      estimated_cost_usd: Number(estimatedCostUsd.toFixed(8)),
+      pricing_basis: {
+        gpt_4_1_mini_input_per_million_usd: 0.40,
+        gpt_4_1_mini_output_per_million_usd: 1.60,
+        gpt_image_2_text_input_per_million_usd: 2.50,
+        gpt_image_2_image_input_per_million_usd: 4.00,
+        gpt_image_2_image_output_per_million_usd: 15.00
+      }
+    };
+
     const binary = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
     const path = `${authData.user.id}/${project.id}.png`;
 
@@ -160,12 +201,17 @@ Deno.serve(async (req) => {
     if (uploadError) return json({ error: "Gambar dibuat tetapi gagal disimpan: " + uploadError.message }, 500);
 
     const { error: updateError } = await admin.from("video_projects")
-      .update({ thumbnail_path: path })
+      .update({
+        thumbnail_path: path,
+        thumbnail_usage: usage,
+        thumbnail_cost_usd: usage.estimated_cost_usd,
+        thumbnail_generated_at: new Date().toISOString()
+      })
       .eq("id", project.id)
       .eq("user_id", authData.user.id);
     if (updateError) return json({ error: "Thumbnail tersimpan tetapi data proyek gagal diperbarui: " + updateError.message }, 500);
 
-    return json({ success: true, thumbnail_path: path });
+    return json({ success: true, thumbnail_path: path, usage });
   } catch (error) {
     return json({ error: error instanceof Error ? error.message : "Terjadi kesalahan saat membuat thumbnail." }, 500);
   }

@@ -237,3 +237,8 @@
 .youtube-review-actions button:disabled{opacity:.45;cursor:not-allowed}
 
 .youtube-review-video{display:block;width:min(100%,320px);max-height:560px;aspect-ratio:9/16;object-fit:contain;background:#05050a;border-radius:8px;margin-bottom:4px}
+
+.youtube-header-actions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px;margin-left:auto}
+.youtube-header-actions .button-primary{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:34px;padding:8px 11px;border:0;border-radius:7px;font:inherit;font-size:10px;font-weight:700;cursor:pointer}
+.youtube-header-actions button:disabled{opacity:.5;cursor:not-allowed}
+@media(max-width:620px){.youtube-header-actions{width:100%;margin-left:0}.youtube-header-actions button{flex:1}}

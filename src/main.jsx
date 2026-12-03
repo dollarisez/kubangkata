@@ -715,7 +715,7 @@ function App() {
             {activeNav === 'Buat Video' && <button className="button-quiet" onClick={resetProject}><Plus size={16}/> Proyek baru</button>}
           </section>
 
-          {activeNav === 'YouTube' && <YoutubeReview session={session} supabase={supabase} />}
+          {activeNav === 'YouTube' && <YoutubeReview session={session} supabase={supabase} connectYouTube={connectYouTube} youtubeConnecting={youtubeConnecting} />}
 
           {activeNav === 'Dashboard' && <section className="dashboard-overview" id="dashboard-overview">
             {!session ? <div className="panel dashboard-login"><div className="dashboard-card-icon"><LayoutDashboard size={20}/></div><h2>Dashboard kreator</h2><p>Masuk ke akun untuk melihat statistik video, token AI, dan estimasi biaya thumbnail Anda.</p><button className="button-primary" onClick={() => { setAuthNotice(''); setAuthOpen(true); }}>Masuk / Daftar</button></div>

@@ -230,3 +230,8 @@
 .youtube-review-fields .button-primary{justify-self:start;display:inline-flex;align-items:center;gap:7px}
 .youtube-schedule-note>strong{display:flex;align-items:center;gap:7px}
 @media(max-width:620px){.youtube-review-card>summary{grid-template-columns:1fr;gap:5px}.youtube-review-card>summary>span:last-child{text-align:left}.youtube-review-card>summary strong{white-space:normal}}
+
+.youtube-review-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.youtube-review-actions .button-primary,.youtube-review-actions .button-secondary{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:36px;padding:8px 12px;border-radius:7px;font:inherit;font-size:11px;font-weight:700;cursor:pointer}
+.youtube-review-actions .button-secondary{border:1px solid #ffffff28;background:#ffffff08;color:#ddd8f2}
+.youtube-review-actions button:disabled{opacity:.45;cursor:not-allowed}

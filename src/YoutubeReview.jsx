@@ -37,7 +37,7 @@ export default function YoutubeReview({ session, supabase }) {
         .eq('user_id', session.user.id).eq('status', 'completed')
         .not('output_path', 'is', null).order('created_at', { ascending: true }),
       supabase.from('youtube_uploads')
-        .select('id, project_id, category, scheduled_publish_at, status, youtube_url, title')
+        .select('id, project_id, category, scheduled_publish_at, status, youtube_url, title, youtube_playlist_title, playlist_error')
         .eq('user_id', session.user.id).order('scheduled_publish_at', { ascending: true }),
       supabase.from('youtube_schedule_settings')
         .select('timezone, start_date, motivation_time, kehidupan_time, renungan_time')
@@ -142,7 +142,7 @@ export default function YoutubeReview({ session, supabase }) {
         throw new Error(detail);
       }
       if (!data?.success) throw new Error(data?.error || 'YouTube belum mengonfirmasi upload.');
-      setNotice('Berhasil diunggah dan dijadwalkan: ' + data.category + ', ' + formatDate(jakartaDate(new Date(data.scheduled_publish_at))) + ' pukul ' + slot.time + ' WIB. Video: ' + data.youtube_url);
+      setNotice(data.playlist_error ? 'Video berhasil diunggah dan dijadwalkan, tetapi belum masuk playlist ' + data.category + ': ' + data.playlist_error + ' Video: ' + data.youtube_url : 'Berhasil diunggah, dijadwalkan, dan dimasukkan ke playlist ' + data.playlist_title + '. Jadwal: ' + formatDate(jakartaDate(new Date(data.scheduled_publish_at))) + ' pukul ' + slot.time + ' WIB. Video: ' + data.youtube_url);
       await load();
     } catch (err) {
       setNotice('Gagal mengunggah video: ' + (err.message || 'Kesalahan tidak diketahui.'));
@@ -161,7 +161,7 @@ export default function YoutubeReview({ session, supabase }) {
     <div className="youtube-schedule-note">
       <strong><CalendarClock size={15}/> Jadwal publikasi — Asia/Jakarta</strong>
       <span>06.00 WIB — Motivasi</span><span>12.00 WIB — Kehidupan</span><span>19.00 WIB — Renungan</span>
-      <small>Mulai {formatDate(settings?.start_date || '2026-12-04')}. Maksimal satu video per kategori per hari. Slot kategori yang kosong tidak dialihkan. Thumbnail khusus tidak dikirim.</small>
+      <small>Mulai {formatDate(settings?.start_date || '2026-12-04')}. Maksimal satu video per kategori per hari. Slot kategori yang kosong tidak dialihkan. Setiap video otomatis masuk playlist YouTube dengan nama kategori yang sama. Thumbnail khusus tidak dikirim.</small>
     </div>
     {notice && <div className="inline-notice youtube-notice">{notice}</div>}
     {error && <div className="inline-notice youtube-notice">{error}</div>}
@@ -183,6 +183,8 @@ export default function YoutubeReview({ session, supabase }) {
               <label>Deskripsi<textarea rows={4} value={project.youtube_description || ''} onChange={e => updateField(project.id, 'youtube_description', e.target.value)} /></label>
               <label>Tag (pisahkan dengan koma)<input value={(project.youtube_tags || []).join(', ')} onChange={e => updateField(project.id, 'youtube_tags', e.target.value.split(',').map(t => t.trim()).filter(Boolean))} /></label>
               <div className="youtube-review-slot"><CalendarClock size={15}/>{existing ? <>{existing.status === 'scheduled' ? 'Sudah dijadwalkan' : 'Status: ' + existing.status} · {formatDate(slot.date)} pukul {slot.time} WIB</> : slot ? <>Rencana tayang: {formatDate(slot.date)} pukul {slot.time} WIB</> : 'Slot belum tersedia'}</div>
+              <div className="youtube-review-slot"><Youtube size={15}/>Playlist tujuan: <strong>{existing?.youtube_playlist_title || project.category}</strong></div>
+              {existing?.playlist_error && <div className="inline-notice youtube-notice">Video sudah terunggah, tetapi belum masuk playlist: {existing.playlist_error}</div>}
               <div className="youtube-review-actions">
                 <button type="button" className="button-secondary" onClick={() => save(project)} disabled={saving === project.id || Boolean(existing && ACTIVE_UPLOAD_STATUSES.includes(existing.status))}><Save size={15}/>{saving === project.id ? 'Menyimpan…' : 'Simpan metadata'}</button>
                 <button type="button" className="button-primary" onClick={() => approveAndUpload(project)} disabled={approving === project.id || Boolean(existing && ACTIVE_UPLOAD_STATUSES.includes(existing.status))}><Youtube size={15}/>{approving === project.id ? 'Mengunggah…' : existing && ACTIVE_UPLOAD_STATUSES.includes(existing.status) ? 'Sudah dijadwalkan' : 'Setujui & Upload'}</button>

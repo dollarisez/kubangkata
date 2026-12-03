@@ -209,3 +209,24 @@
 .video-ok-download-actions .button-secondary:hover{border-color:#aa99ff;background:#9275ff2c}
 .video-ok-download-actions .button-secondary:disabled{opacity:.45;cursor:not-allowed}
 @media(max-width:560px){.video-ok-download-actions{display:grid;grid-template-columns:1fr}.video-ok-download-actions .button-secondary{width:100%}}
+
+
+/* YouTube manual review queue */
+.youtube-review-summary{display:flex;flex-wrap:wrap;gap:16px;padding:12px 0;color:#a9a5c4;font-size:12px}
+.youtube-review-summary strong{color:#f4f1ff}
+.youtube-review-list{display:grid;gap:10px}
+.youtube-review-card{border:1px solid #ffffff18;border-radius:10px;background:#ffffff05;overflow:hidden}
+.youtube-review-card>summary{display:grid;grid-template-columns:110px minmax(0,1fr) auto;align-items:center;gap:12px;padding:14px;cursor:pointer;list-style:none}
+.youtube-review-card>summary::-webkit-details-marker{display:none}
+.youtube-review-card>summary strong{font-size:12px;color:#f4f1ff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.youtube-review-card>summary>span:last-child{font-size:10px;color:#a9a5c4;text-align:right}
+.youtube-review-category{font-size:10px;font-weight:700;color:#b8aaff}
+.youtube-review-fields{display:grid;gap:12px;padding:14px;border-top:1px solid #ffffff14}
+.youtube-review-fields label{display:grid;gap:6px;color:#bdb8d2;font-size:11px;font-weight:700}
+.youtube-review-fields input,.youtube-review-fields textarea{width:100%;box-sizing:border-box;border:1px solid #ffffff24;border-radius:7px;background:#090914;color:#f5f2ff;padding:10px;font:inherit;font-size:12px;outline:none}
+.youtube-review-fields input:focus,.youtube-review-fields textarea:focus{border-color:#9b83ff}
+.youtube-review-fields textarea{resize:vertical;min-height:76px;line-height:1.5}
+.youtube-review-slot{display:flex;align-items:center;gap:8px;color:#bdb5e8;font-size:11px;padding:8px 0}
+.youtube-review-fields .button-primary{justify-self:start;display:inline-flex;align-items:center;gap:7px}
+.youtube-schedule-note>strong{display:flex;align-items:center;gap:7px}
+@media(max-width:620px){.youtube-review-card>summary{grid-template-columns:1fr;gap:5px}.youtube-review-card>summary>span:last-child{text-align:left}.youtube-review-card>summary strong{white-space:normal}}

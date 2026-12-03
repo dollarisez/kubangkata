@@ -190,6 +190,33 @@ Deno.serve(async (req) => {
       if (tokenSaveError) throw tokenSaveError;
     }
 
+    // Resolve the destination playlist by exact title before uploading the video.
+    const targetPlaylistTitle = String(project.category);
+    let pageToken = "";
+    let targetPlaylist: { id: string; title: string } | null = null;
+    for (let page = 0; page < 10; page++) {
+      const playlistUrl = new URL("https://www.googleapis.com/youtube/v3/playlists");
+      playlistUrl.searchParams.set("part", "snippet");
+      playlistUrl.searchParams.set("mine", "true");
+      playlistUrl.searchParams.set("maxResults", "50");
+      if (pageToken) playlistUrl.searchParams.set("pageToken", pageToken);
+      const playlistResponse = await fetch(playlistUrl, { headers: { Authorization: "Bearer " + accessToken } });
+      const playlistData = await playlistResponse.json();
+      if (!playlistResponse.ok) {
+        throw new Error("Gagal membaca playlist channel: " + (playlistData.error?.message || playlistResponse.status));
+      }
+      const match = (playlistData.items || []).find((item: any) => item?.snippet?.title === targetPlaylistTitle);
+      if (match?.id) {
+        targetPlaylist = { id: match.id, title: targetPlaylistTitle };
+        break;
+      }
+      pageToken = playlistData.nextPageToken || "";
+      if (!pageToken) break;
+    }
+    if (!targetPlaylist) {
+      throw new Error('Playlist "' + targetPlaylistTitle + '" tidak ditemukan pada channel YouTube yang terhubung. Video belum diunggah. Pastikan playlist tersebut tersedia.');
+    }
+
     const bucket = String(project.output_bucket || "rendered-videos");
     const { data: videoBlob, error: downloadError } = await admin.storage.from(bucket).download(project.output_path);
     if (downloadError || !videoBlob) throw new Error("File MP4 gagal diambil dari penyimpanan: " + (downloadError?.message || "file tidak ditemukan"));
@@ -223,15 +250,33 @@ Deno.serve(async (req) => {
     }
 
     const youtubeUrl = "https://www.youtube.com/watch?v=" + uploadData.id;
+    let playlistError: string | null = null;
+    const playlistInsert = await fetch("https://www.googleapis.com/youtube/v3/playlistItems?part=snippet", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + accessToken, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        snippet: {
+          playlistId: targetPlaylist.id,
+          resourceId: { kind: "youtube#video", videoId: uploadData.id },
+        },
+      }),
+    });
+    if (!playlistInsert.ok) {
+      const playlistFailure = await playlistInsert.json();
+      playlistError = playlistFailure.error?.message || "Video terunggah, tetapi gagal dimasukkan ke playlist.";
+    }
     const { error: finishError } = await admin.from("youtube_uploads").update({
       status: "scheduled", youtube_video_id: uploadData.id, youtube_url: youtubeUrl,
+      youtube_playlist_id: targetPlaylist.id, youtube_playlist_title: targetPlaylist.title,
+      playlist_error: playlistError,
       uploaded_at: new Date().toISOString(), updated_at: new Date().toISOString(),
     }).eq("id", uploadId);
     if (finishError) throw finishError;
     return json({
       success: true, youtube_url: youtubeUrl, title,
       scheduled_publish_at: scheduledAt.toISOString(), timezone: "Asia/Jakarta",
-      category: project.category,
+      category: project.category, playlist_title: targetPlaylist.title,
+      playlist_error: playlistError,
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Terjadi kesalahan saat mengunggah video.";

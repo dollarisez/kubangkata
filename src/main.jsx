@@ -8,6 +8,7 @@ import {
 import './styles.css';
 import { supabase } from './lib/supabase';
 import AuthDialog from './AuthDialog.jsx';
+import YoutubeReview from './YoutubeReview.jsx';
 import kubangkataLogo from '../render-worker/assets/kubangkata-logo.png';
 
 const CATEGORIES = ['Kehidupan', 'Renungan', 'Motivasi'];
@@ -714,16 +715,7 @@ function App() {
             {activeNav === 'Buat Video' && <button className="button-quiet" onClick={resetProject}><Plus size={16}/> Proyek baru</button>}
           </section>
 
-          {activeNav === 'YouTube' && <section className="panel youtube-connect-panel" id="youtube-connect">
-            <div className="panel-heading"><div className="step-number"><Youtube size={17}/></div><div><h2>Hubungkan channel YouTube</h2><p>Berikan izin agar KUBANGKATA dapat mengunggah video setelah Anda memeriksa dan menyetujuinya.</p></div></div>
-            <div className="youtube-connect-content">
-              <div className="youtube-connect-icon"><Youtube size={30}/></div>
-              <div><strong>Login Google dengan akun pemilik channel</strong><p>KUBANGKATA hanya meminta izin untuk membaca channel dan mengunggah video. Video tidak akan diunggah otomatis pada tahap ini. Anda tetap memeriksa video, judul, deskripsi, tag, dan jadwal sebelum menyetujui upload.</p></div>
-            </div>
-            {!session ? <div className="render-hint">Silakan masuk ke akun KUBANGKATA terlebih dahulu.</div> : <button type="button" className="button-primary" onClick={connectYouTube} disabled={youtubeConnecting}><Youtube size={16}/>{youtubeConnecting ? 'Menghubungkan…' : 'Hubungkan YouTube dengan Google'}</button>}
-            {youtubeNotice && <div className="inline-notice youtube-notice">{youtubeNotice}</div>}
-            <div className="youtube-schedule-note"><strong>Rencana jadwal publikasi</strong><span>06.00 WIB — Motivasi</span><span>12.00 WIB — Kehidupan</span><span>19.00 WIB — Renungan</span><small>Mulai 4 Desember 2026. Satu video per kategori per hari. Thumbnail tidak akan dikirim ke YouTube.</small></div>
-          </section>}
+          {activeNav === 'YouTube' && <YoutubeReview session={session} supabase={supabase} />}
 
           {activeNav === 'Dashboard' && <section className="dashboard-overview" id="dashboard-overview">
             {!session ? <div className="panel dashboard-login"><div className="dashboard-card-icon"><LayoutDashboard size={20}/></div><h2>Dashboard kreator</h2><p>Masuk ke akun untuk melihat statistik video, token AI, dan estimasi biaya thumbnail Anda.</p><button className="button-primary" onClick={() => { setAuthNotice(''); setAuthOpen(true); }}>Masuk / Daftar</button></div>

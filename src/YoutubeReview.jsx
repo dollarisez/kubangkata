@@ -27,6 +27,9 @@ export default function YoutubeReview({ session, supabase, connectYouTube, youtu
   const [notice, setNotice] = useState('');
   const [saving, setSaving] = useState('');
   const [approving, setApproving] = useState('');
+  const [selectedIds, setSelectedIds] = useState([]);
+  const [batchBusy, setBatchBusy] = useState(false);
+  const [batchProgress, setBatchProgress] = useState({ done: 0, total: 0, errors: [] });
 
   const load = useCallback(async () => {
     if (!session?.user?.id || !supabase) { setProjects([]); setLoading(false); return; }
@@ -149,6 +152,69 @@ export default function YoutubeReview({ session, supabase, connectYouTube, youtu
     } finally { setApproving(''); }
   };
 
+  const isActiveProject = (project) => uploads.some(u => u.project_id === project.id && ACTIVE_UPLOAD_STATUSES.includes(u.status));
+  const isMetadataReady = (project) => Boolean((project.youtube_title || '').trim() && (project.youtube_title || '').trim().length <= 100 && (project.youtube_description || '').trim() && Array.isArray(project.youtube_tags) && project.youtube_tags.some(tag => String(tag).trim()));
+  const batchCandidates = projects.filter(project => !isActiveProject(project) && isMetadataReady(project) && assignments[project.id]);
+  const toggleSelected = (id, checked) => setSelectedIds(current => checked ? [...new Set([...current, id])] : current.filter(value => value !== id));
+  const selectVisibleReady = () => setSelectedIds(current => [...new Set([...current, ...visible.filter(project => !isActiveProject(project) && isMetadataReady(project) && assignments[project.id]).map(project => project.id)])]);
+  const uploadSelectedBatch = async () => {
+    if (batchBusy || !selectedIds.length) return;
+    const selected = projects.filter(project => selectedIds.includes(project.id) && !isActiveProject(project));
+    const invalid = selected.filter(project => !isMetadataReady(project) || !assignments[project.id]);
+    if (!selected.length || invalid.length) {
+      setNotice('Ada video yang belum lengkap metadata atau belum memiliki slot. Periksa pilihan sebelum melanjutkan.');
+      return;
+    }
+    const preview = selected.map(project => {
+      const slot = assignments[project.id];
+      return '• ' + project.category + ' — ' + (project.youtube_title || project.quote_text) + '\\n  ' + formatDate(slot.date) + ' pukul ' + slot.time + ' WIB';
+    }).join('\\n');
+    const approved = window.confirm('SETUJUI UPLOAD MASSAL?\\n\\nJumlah video: ' + selected.length + '\\n\\n' + preview + '\\n\\nSemua video akan diunggah satu per satu sebagai PRIVATE dan dijadwalkan sesuai slot di atas. Proses berjalan selama halaman ini tetap terbuka. Jika gagal, video lain tetap diproses dan kegagalan dapat dicoba ulang. Lanjutkan?');
+    if (!approved) return;
+    setBatchBusy(true); setNotice('');
+    setBatchProgress({ done: 0, total: selected.length, errors: [] });
+    const errors = [];
+    let done = 0;
+    for (const project of selected) {
+      try {
+        const title = (project.youtube_title || '').trim();
+        const description = (project.youtube_description || '').trim();
+        const tags = (project.youtube_tags || []).map(tag => String(tag).trim()).filter(Boolean);
+        const { error: metadataError } = await supabase.from('video_projects').update({
+          youtube_title: title, youtube_description: description, youtube_tags: tags, youtube_metadata_status: 'ready'
+        }).eq('id', project.id).eq('user_id', session.user.id);
+        if (metadataError) throw metadataError;
+        const slot = assignments[project.id];
+        const scheduledPublishAt = new Date(slot.date + 'T' + slot.time + ':00+07:00').toISOString();
+        const { data, error: uploadError } = await supabase.functions.invoke('youtube-upload-approved', {
+          body: { project_id: project.id, scheduled_publish_at: scheduledPublishAt }
+        });
+        if (uploadError) {
+          let detail = uploadError.message || 'Upload YouTube gagal.';
+          try {
+            const response = uploadError.context;
+            if (response && typeof response.clone === 'function') {
+              const payload = await response.clone().json();
+              if (payload?.error) detail = payload.error;
+            }
+          } catch {}
+          throw new Error(detail);
+        }
+        if (!data?.success) throw new Error(data?.error || 'YouTube belum mengonfirmasi upload.');
+      } catch (err) {
+        errors.push({ title: project.youtube_title || project.quote_text || project.id, message: err.message || 'Kesalahan tidak diketahui.' });
+      }
+      done += 1;
+      setBatchProgress({ done, total: selected.length, errors: [...errors] });
+    }
+    setSelectedIds([]);
+    setBatchBusy(false);
+    await load();
+    setNotice(errors.length
+      ? 'Upload massal selesai dengan ' + errors.length + ' kegagalan dari ' + selected.length + ' video. Video yang gagal dapat dicoba ulang. ' + errors.map(item => item.title + ': ' + item.message).join(' | ')
+      : 'Berhasil mengunggah dan menjadwalkan ' + selected.length + ' video. Semua video masuk antrean sesuai jadwal.');
+  };
+
   const visible = projects.filter(p => filter === 'Semua' || p.category === filter);
   const readyCount = projects.filter(p => (p.youtube_title || '').trim() && (p.youtube_description || '').trim() && (p.youtube_tags || []).length).length;
 
@@ -174,12 +240,24 @@ export default function YoutubeReview({ session, supabase, connectYouTube, youtu
         {['Semua', ...CATEGORIES].map(name => <button key={name} type="button" role="tab" aria-selected={filter === name} className={filter === name ? 'active' : ''} onClick={() => setFilter(name)}>{name}</button>)}
       </div>
       <div className="youtube-review-summary"><strong>{projects.length} video selesai</strong><span>{readyCount} metadata siap</span><span>{projects.length - readyCount} perlu dilengkapi</span></div>
+      <div className="youtube-bulk-panel" style={{ margin: '16px 0', padding: '16px', border: '1px solid var(--border-color, #d8dce2)', borderRadius: '12px' }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '10px' }}>
+          <div><strong>Upload massal</strong><div className="render-hint">Pilih video yang sudah siap. Sistem mengunggah satu per satu dan tetap memakai jadwal per kategori.</div></div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+            <button type="button" className="button-secondary" onClick={selectVisibleReady} disabled={batchBusy}>Pilih video siap pada daftar</button>
+            <button type="button" className="button-secondary" onClick={() => setSelectedIds([])} disabled={batchBusy || !selectedIds.length}>Batalkan pilihan</button>
+            <button type="button" className="button-primary" onClick={uploadSelectedBatch} disabled={batchBusy || !selectedIds.length}><Youtube size={14}/>{batchBusy ? 'Memproses ' + batchProgress.done + '/' + batchProgress.total : 'Setujui & Upload (' + selectedIds.length + ')'}</button>
+          </div>
+        </div>
+        {batchBusy && <div className="render-hint" style={{ marginTop: '10px' }}>Jangan tutup atau muat ulang halaman sampai proses selesai. Gagal: {batchProgress.errors.length} video.</div>}
+        {!batchBusy && batchProgress.total > 0 && <div className="render-hint" style={{ marginTop: '10px' }}>Proses terakhir: {batchProgress.done}/{batchProgress.total} video · {batchProgress.errors.length} gagal.</div>}
+      </div>
       {visible.length === 0 ? <div className="quotes-empty">Belum ada video selesai pada kategori ini.</div>
         : <div className="youtube-review-list">{visible.map(project => {
           const slot = assignments[project.id];
           const existing = slot?.existing;
           return <details className="youtube-review-card" key={project.id}>
-            <summary><span className="youtube-review-category">{project.category}</span><strong>{project.youtube_title || project.quote_text}</strong><span>{existing ? existing.status === 'scheduled' ? 'Sudah dijadwalkan' : existing.status : slot ? formatDate(slot.date) + ' · ' + slot.time + ' WIB' : 'Slot belum tersedia'}</span></summary>
+            <summary><span onClick={event => event.stopPropagation()}><input type="checkbox" aria-label={'Pilih ' + (project.youtube_title || project.quote_text)} checked={selectedIds.includes(project.id)} disabled={batchBusy || Boolean(existing && ACTIVE_UPLOAD_STATUSES.includes(existing.status)) || !isMetadataReady(project) || !slot} onChange={event => toggleSelected(project.id, event.target.checked)} /></span><span className="youtube-review-category">{project.category}</span><strong>{project.youtube_title || project.quote_text}</strong><span>{existing ? existing.status === 'scheduled' ? 'Sudah dijadwalkan' : existing.status : slot ? formatDate(slot.date) + ' · ' + slot.time + ' WIB' : 'Slot belum tersedia'}</span></summary>
             <div className="youtube-review-fields">
               {project.previewUrl ? <video className="youtube-review-video" src={project.previewUrl} controls playsInline preload="metadata"/> : <div className="render-hint">Pratinjau MP4 belum tersedia.</div>}
               <label>Judul YouTube<input maxLength={100} value={project.youtube_title || ''} onChange={e => updateField(project.id, 'youtube_title', e.target.value)} /></label>

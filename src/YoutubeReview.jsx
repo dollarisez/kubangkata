@@ -120,7 +120,7 @@ export default function YoutubeReview({ session, supabase }) {
     const slot = assignments[project.id];
     if (!slot) { setNotice('Belum ada slot tayang yang tersedia.'); return; }
     const slotText = slot.existing ? formatDate(slot.date) + ' pukul ' + slot.time + ' WIB' : formatDate(slot.date) + ' pukul ' + slot.time + ' WIB';
-    const approved = window.confirm('SETUJUI UPLOAD VIDEO INI?\\n\\nKategori: ' + project.category + '\\nJudul: ' + title + '\\nJadwal tayang: ' + slotText + '\\n\\nVideo akan diunggah sebagai PRIVATE dan dijadwalkan untuk tayang pada waktu tersebut. Thumbnail khusus tidak dikirim. Lanjutkan?');
+    const approved = window.confirm('SETUJUI UPLOAD VIDEO INI?\n\nKategori: ' + project.category + '\nJudul: ' + title + '\nJadwal tayang: ' + slotText + '\n\nVideo akan diunggah sebagai PRIVATE dan dijadwalkan untuk tayang pada waktu tersebut. Thumbnail khusus tidak dikirim. Lanjutkan?');
     if (!approved) return;
     setApproving(project.id); setNotice('');
     try {

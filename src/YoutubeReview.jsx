@@ -26,6 +26,7 @@ export default function YoutubeReview({ session, supabase }) {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [saving, setSaving] = useState('');
+  const [approving, setApproving] = useState('');
 
   const load = useCallback(async () => {
     if (!session?.user?.id || !supabase) { setProjects([]); setLoading(false); return; }
@@ -102,6 +103,46 @@ export default function YoutubeReview({ session, supabase }) {
     setSaving('');
   };
 
+  const approveAndUpload = async (project) => {
+    if (!session?.user?.id) return;
+    const title = (project.youtube_title || '').trim();
+    const description = (project.youtube_description || '').trim();
+    const tags = (Array.isArray(project.youtube_tags) ? project.youtube_tags : []).map(t => String(t).trim()).filter(Boolean);
+    if (!title || title.length > 100 || !description || !tags.length) {
+      setNotice('Lengkapi judul, deskripsi, dan minimal satu tag sebelum menyetujui upload.');
+      return;
+    }
+    const slot = assignments[project.id];
+    if (!slot) { setNotice('Belum ada slot tayang yang tersedia.'); return; }
+    const slotText = slot.existing ? formatDate(slot.date) + ' pukul ' + slot.time + ' WIB' : formatDate(slot.date) + ' pukul ' + slot.time + ' WIB';
+    const approved = window.confirm('SETUJUI UPLOAD VIDEO INI?\\n\\nKategori: ' + project.category + '\\nJudul: ' + title + '\\nJadwal tayang: ' + slotText + '\\n\\nVideo akan diunggah sebagai PRIVATE dan dijadwalkan untuk tayang pada waktu tersebut. Thumbnail khusus tidak dikirim. Lanjutkan?');
+    if (!approved) return;
+    setApproving(project.id); setNotice('');
+    try {
+      const { error: metadataError } = await supabase.from('video_projects').update({
+        youtube_title: title, youtube_description: description, youtube_tags: tags, youtube_metadata_status: 'ready'
+      }).eq('id', project.id).eq('user_id', session.user.id);
+      if (metadataError) throw metadataError;
+      const { data, error: uploadError } = await supabase.functions.invoke('youtube-upload-approved', { body: { project_id: project.id } });
+      if (uploadError) {
+        let detail = uploadError.message || 'Upload YouTube gagal.';
+        try {
+          const response = uploadError.context;
+          if (response && typeof response.clone === 'function') {
+            const payload = await response.clone().json();
+            if (payload?.error) detail = payload.error;
+          }
+        } catch {}
+        throw new Error(detail);
+      }
+      if (!data?.success) throw new Error(data?.error || 'YouTube belum mengonfirmasi upload.');
+      setNotice('Berhasil diunggah dan dijadwalkan: ' + data.category + ', ' + formatDate(jakartaDate(new Date(data.scheduled_publish_at))) + ' pukul ' + slot.time + ' WIB. Video: ' + data.youtube_url);
+      await load();
+    } catch (err) {
+      setNotice('Gagal mengunggah video: ' + (err.message || 'Kesalahan tidak diketahui.'));
+    } finally { setApproving(''); }
+  };
+
   const visible = projects.filter(p => filter === 'Semua' || p.category === filter);
   const readyCount = projects.filter(p => (p.youtube_title || '').trim() && (p.youtube_description || '').trim() && (p.youtube_tags || []).length).length;
 
@@ -135,7 +176,10 @@ export default function YoutubeReview({ session, supabase }) {
               <label>Deskripsi<textarea rows={4} value={project.youtube_description || ''} onChange={e => updateField(project.id, 'youtube_description', e.target.value)} /></label>
               <label>Tag (pisahkan dengan koma)<input value={(project.youtube_tags || []).join(', ')} onChange={e => updateField(project.id, 'youtube_tags', e.target.value.split(',').map(t => t.trim()).filter(Boolean))} /></label>
               <div className="youtube-review-slot"><CalendarClock size={15}/>{existing ? <>{existing.status === 'scheduled' ? 'Sudah dijadwalkan' : 'Status: ' + existing.status} · {formatDate(slot.date)} pukul {slot.time} WIB</> : slot ? <>Rencana tayang: {formatDate(slot.date)} pukul {slot.time} WIB</> : 'Slot belum tersedia'}</div>
-              <button type="button" className="button-primary" onClick={() => save(project)} disabled={saving === project.id || Boolean(existing)}><Save size={15}/>{saving === project.id ? 'Menyimpan…' : existing ? 'Sudah masuk antrean' : 'Simpan metadata'}</button>
+              <div className="youtube-review-actions">
+                <button type="button" className="button-secondary" onClick={() => save(project)} disabled={saving === project.id || Boolean(existing && ACTIVE_UPLOAD_STATUSES.includes(existing.status))}><Save size={15}/>{saving === project.id ? 'Menyimpan…' : 'Simpan metadata'}</button>
+                <button type="button" className="button-primary" onClick={() => approveAndUpload(project)} disabled={approving === project.id || Boolean(existing && ACTIVE_UPLOAD_STATUSES.includes(existing.status))}><Youtube size={15}/>{approving === project.id ? 'Mengunggah…' : existing && ACTIVE_UPLOAD_STATUSES.includes(existing.status) ? 'Sudah dijadwalkan' : 'Setujui & Upload'}</button>
+              </div>
             </div>
           </details>;
         })}</div>}

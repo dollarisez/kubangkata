@@ -47,7 +47,12 @@ export default function YoutubeReview({ session, supabase }) {
       setError('Gagal memuat data YouTube: ' + (projectResult.error || uploadResult.error || settingResult.error).message);
       setLoading(false); return;
     }
-    setProjects(projectResult.data || []);
+    const projectsWithPreview = await Promise.all((projectResult.data || []).map(async project => {
+      if (!project.output_bucket || !project.output_path) return { ...project, previewUrl: '' };
+      const { data: signed, error: signedError } = await supabase.storage.from(project.output_bucket).createSignedUrl(project.output_path, 60 * 60);
+      return { ...project, previewUrl: signedError ? '' : signed?.signedUrl || '' };
+    }));
+    setProjects(projectsWithPreview);
     setUploads(uploadResult.data || []);
     setSettings(settingResult.data);
     setLoading(false);
@@ -172,6 +177,7 @@ export default function YoutubeReview({ session, supabase }) {
           return <details className="youtube-review-card" key={project.id}>
             <summary><span className="youtube-review-category">{project.category}</span><strong>{project.youtube_title || project.quote_text}</strong><span>{existing ? existing.status === 'scheduled' ? 'Sudah dijadwalkan' : existing.status : slot ? formatDate(slot.date) + ' · ' + slot.time + ' WIB' : 'Slot belum tersedia'}</span></summary>
             <div className="youtube-review-fields">
+              {project.previewUrl ? <video className="youtube-review-video" src={project.previewUrl} controls playsInline preload="metadata"/> : <div className="render-hint">Pratinjau MP4 belum tersedia.</div>}
               <label>Judul YouTube<input maxLength={100} value={project.youtube_title || ''} onChange={e => updateField(project.id, 'youtube_title', e.target.value)} /></label>
               <label>Deskripsi<textarea rows={4} value={project.youtube_description || ''} onChange={e => updateField(project.id, 'youtube_description', e.target.value)} /></label>
               <label>Tag (pisahkan dengan koma)<input value={(project.youtube_tags || []).join(', ')} onChange={e => updateField(project.id, 'youtube_tags', e.target.value.split(',').map(t => t.trim()).filter(Boolean))} /></label>

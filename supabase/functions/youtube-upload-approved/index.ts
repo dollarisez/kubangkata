@@ -136,19 +136,19 @@ Deno.serve(async (req) => {
     if (bookedError) throw bookedError;
     const booked = new Set((bookedRows || []).map(row => jakartaDate(new Date(row.scheduled_publish_at))));
     const time = String(settings[CATEGORY_TIME_KEY[project.category]] || "00:00").slice(0, 5);
-    let date = String(settings.start_date);
-    const today = jakartaDate(new Date());
-    if (date < today) date = today;
-    let scheduledAt: Date | null = null;
-    for (let day = 0; day < 3660; day++) {
-      const candidate = localSlotToUtc(date, time);
-      if (candidate.getTime() > Date.now() + 10 * 60 * 1000 && !booked.has(date)) {
-        scheduledAt = candidate;
-        break;
-      }
-      date = addDays(date, 1);
+    const requestedAt = new Date(String(body?.scheduled_publish_at || ""));
+    if (!Number.isFinite(requestedAt.getTime())) return json({ error: "Slot jadwal yang dipilih tidak valid. Muat ulang daftar video." }, 400);
+    const requestedDate = jakartaDate(requestedAt);
+    const expectedSlot = localSlotToUtc(requestedDate, time);
+    if (requestedDate < String(settings.start_date) ||
+        Math.abs(expectedSlot.getTime() - requestedAt.getTime()) > 60 * 1000) {
+      return json({ error: "Jadwal yang dipilih tidak sesuai slot kategori atau tanggal mulai." }, 400);
     }
-    if (!scheduledAt) return json({ error: "Tidak ditemukan slot publikasi yang tersedia." }, 409);
+    if (requestedAt.getTime() <= Date.now() + 10 * 60 * 1000) {
+      return json({ error: "Slot tayang sudah terlalu dekat atau telah lewat. Muat ulang jadwal." }, 409);
+    }
+    if (booked.has(requestedDate)) return json({ error: "Slot kategori ini sudah terisi. Muat ulang daftar video." }, 409);
+    const scheduledAt = requestedAt;
 
     const uploadRow = {
       user_id: userId, project_id: projectId, category: project.category,

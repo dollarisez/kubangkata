@@ -65,13 +65,13 @@ export default function YoutubeReview({ session, supabase }) {
       let cursor = start;
       for (const project of projects.filter(p => p.category === category)) {
         const existing = uploads.find(u => u.project_id === project.id);
-        if (existing) { result[project.id] = { existing, date: jakartaDate(new Date(existing.scheduled_publish_at)), time }; continue; }
+        if (existing && ACTIVE_UPLOAD_STATUSES.includes(existing.status)) { result[project.id] = { existing, date: jakartaDate(new Date(existing.scheduled_publish_at)), time }; continue; }
         let slot = new Date(cursor + 'T' + time + ':00+07:00');
         while (slot.getTime() <= now || booked.has(cursor)) {
           cursor = addDays(cursor, 1);
           slot = new Date(cursor + 'T' + time + ':00+07:00');
         }
-        result[project.id] = { date: cursor, time };
+        result[project.id] = { existing: existing || null, date: cursor, time };
         booked.add(cursor);
         cursor = addDays(cursor, 1);
       }

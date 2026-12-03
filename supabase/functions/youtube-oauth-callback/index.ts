@@ -92,7 +92,7 @@ Deno.serve(async (req) => {
       access_token_encrypted: await encryptToken(tokenData.access_token, rawKey),
       refresh_token_encrypted: await encryptToken(tokenData.refresh_token, rawKey),
       token_expires_at: expiresAt,
-      scopes: String(tokenData.scope || ""),
+      scopes: String(tokenData.scope || "").split(/\s+/).filter(Boolean),
       connected_at: now.toISOString(),
       updated_at: now.toISOString(),
     }, { onConflict: "user_id" });

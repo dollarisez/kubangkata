@@ -17,7 +17,7 @@ function formatDate(dateText) {
   return new Intl.DateTimeFormat('id-ID', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(dateText + 'T00:00:00Z'));
 }
 
-export default function YoutubeReview({ session, supabase }) {
+export default function YoutubeReview({ session, supabase, connectYouTube, youtubeConnecting }) {
   const [projects, setProjects] = useState([]);
   const [uploads, setUploads] = useState([]);
   const [settings, setSettings] = useState(null);
@@ -156,7 +156,10 @@ export default function YoutubeReview({ session, supabase }) {
     <div className="panel-heading">
       <div className="step-number"><Youtube size={17}/></div>
       <div><h2>Video siap ditinjau</h2><p>Periksa video, judul, deskripsi, tag, dan slot tayang. Tidak ada video yang diunggah sebelum Anda menyetujuinya.</p></div>
-      <button type="button" className="history-refresh-button" onClick={load} disabled={loading}><RefreshCw size={14}/> Muat ulang</button>
+      <div className="youtube-header-actions">
+        <button type="button" className="history-refresh-button" onClick={load} disabled={loading}><RefreshCw size={14}/> Muat ulang</button>
+        <button type="button" className="button-primary" onClick={connectYouTube} disabled={!session || youtubeConnecting}><Youtube size={14}/>{youtubeConnecting ? 'Menghubungkan…' : 'Perbarui izin Google'}</button>
+      </div>
     </div>
     <div className="youtube-schedule-note">
       <strong><CalendarClock size={15}/> Jadwal publikasi — Asia/Jakarta</strong>

@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import {
   AudioLines, Clapperboard, Download, FileAudio, FileVideo, Film, FolderOpen,
   Gauge, LayoutDashboard, Music2, Play, Plus, Settings2, Sparkles, Upload,
-  Video, WandSparkles, X, CheckCircle2, AlertCircle, Type, Clock3, FolderInput, Pencil, Trash2
+  Video, Youtube, WandSparkles, X, CheckCircle2, AlertCircle, Type, Clock3, FolderInput, Pencil, Trash2
 } from 'lucide-react';
 import './styles.css';
 import { supabase } from './lib/supabase';
@@ -57,6 +57,8 @@ function App() {
   const [thumbnailNotice, setThumbnailNotice] = useState('');
   const [projectActionBusy, setProjectActionBusy] = useState('');
   const [bulkDownloadBusy, setBulkDownloadBusy] = useState('');
+  const [youtubeConnecting, setYoutubeConnecting] = useState(false);
+  const [youtubeNotice, setYoutubeNotice] = useState('');
   const [thumbnailUploadProject, setThumbnailUploadProject] = useState(null);
   const [renderSubmitting, setRenderSubmitting] = useState(false);
   const [renderSubmission, setRenderSubmission] = useState(null);
@@ -249,6 +251,53 @@ function App() {
     loadDashboard();
     return () => { active = false; };
   }, [session?.user?.id, historyRefresh, renderSubmission?.projectId]);
+
+  const connectYouTube = async () => {
+    if (!session?.user?.id) { setAuthOpen(true); return; }
+    if (!supabase || youtubeConnecting) return;
+    setYoutubeConnecting(true);
+    setYoutubeNotice('Membuka halaman izin Google…');
+    try {
+      const { data, error } = await supabase.functions.invoke('youtube-oauth-start', { body: {} });
+      if (error) {
+        let detail = error.message || 'Gagal memulai koneksi YouTube.';
+        try {
+          const response = error.context;
+          if (response && typeof response.clone === 'function') {
+            const payload = await response.clone().json();
+            if (payload?.error) detail = payload.error;
+          }
+        } catch {}
+        throw new Error(detail);
+      }
+      if (!data?.url) throw new Error(data?.error || 'Google tidak memberikan alamat otorisasi.');
+      window.location.assign(data.url);
+    } catch (error) {
+      setYoutubeNotice('Gagal menghubungkan YouTube: ' + (error.message || 'Kesalahan tidak diketahui.'));
+      setYoutubeConnecting(false);
+    }
+  };
+
+  useEffect(() => {
+    const status = new URLSearchParams(window.location.search).get('youtube_oauth');
+    if (!status) return;
+    const messages = {
+      connected: 'Channel YouTube berhasil dihubungkan. Token tersimpan dengan enkripsi.',
+      denied: 'Izin Google dibatalkan. Belum ada channel yang dihubungkan.',
+      invalid: 'Respons OAuth tidak valid. Silakan coba hubungkan kembali.',
+      expired: 'Sesi izin Google kedaluwarsa. Silakan coba lagi.',
+      token_error: 'Google gagal memberikan token akses. Periksa konfigurasi OAuth.',
+      refresh_token_missing: 'Google tidak mengirim Refresh Token. Cabut akses aplikasi di akun Google lalu hubungkan kembali.',
+      channel_not_found: 'Akun Google belum memiliki channel YouTube yang dapat diakses.',
+      save_error: 'Channel ditemukan, tetapi data koneksi gagal disimpan.',
+      server_error: 'Terjadi kesalahan konfigurasi di server OAuth.'
+    };
+    setYoutubeNotice(messages[status] || 'Proses koneksi YouTube selesai dengan status: ' + status);
+    const cleanUrl = new URL(window.location.href);
+    cleanUrl.searchParams.delete('youtube_oauth');
+    window.history.replaceState({}, '', cleanUrl.toString());
+    setActiveNav('YouTube');
+  }, []);
 
   const moveProject = async (project, toVideoOk) => {
     if (!session?.user?.id || !supabase) return;
@@ -612,6 +661,7 @@ function App() {
     { label: 'Buat Video', icon: Clapperboard },
     { label: 'Hasil Video', icon: Film },
     { label: 'Video OK', icon: CheckCircle2 },
+    { label: 'YouTube', icon: Youtube },
   ];
 
   return (
@@ -629,9 +679,10 @@ function App() {
                 'Dashboard': 'dashboard-overview',
                 'Buat Video': 'quote-editor',
                 'Hasil Video': 'render-output',
-                'Video OK': 'render-output'
+                'Video OK': 'render-output',
+                'YouTube': 'youtube-connect'
               };
-              if (label === 'Hasil Video' || label === 'Video OK') return;
+              if (label === 'Hasil Video' || label === 'Video OK' || label === 'YouTube') return;
               const target = document.getElementById(targets[label]);
               if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
             }}>
@@ -662,6 +713,17 @@ function App() {
             <div><div className="eyebrow"><span className="eyebrow-line"/> WORKSPACE / {activeNav.toUpperCase()}</div><h1>{activeNav === 'Dashboard' ? <>Ringkasan <em>studio Anda.</em></> : activeNav === 'Hasil Video' ? <>Hasil video <em>Anda.</em></> : activeNav === 'Buat Video' ? <>Buat video <em>bermakna.</em></> : <>{activeNav} <em>KubangKata.</em></>}</h1><p>{activeNav === 'Dashboard' ? 'Pantau produksi Shorts dan pemakaian AI thumbnail dalam satu tempat.' : activeNav === 'Hasil Video' ? 'Semua video yang selesai dibuat dan thumbnail YouTube Anda.' : activeNav === 'Buat Video' ? 'Ubah satu kata-kata bijak menjadi YouTube Shorts dengan sentuhan sinematik.' : activeNav === 'Video OK' ? 'Kumpulan video pilihan yang sudah Anda tandai.' : 'Kelola workspace kreator KubangKata.'}</p></div>
             {activeNav === 'Buat Video' && <button className="button-quiet" onClick={resetProject}><Plus size={16}/> Proyek baru</button>}
           </section>
+
+          {activeNav === 'YouTube' && <section className="panel youtube-connect-panel" id="youtube-connect">
+            <div className="panel-heading"><div className="step-number"><Youtube size={17}/></div><div><h2>Hubungkan channel YouTube</h2><p>Berikan izin agar KUBANGKATA dapat mengunggah video setelah Anda memeriksa dan menyetujuinya.</p></div></div>
+            <div className="youtube-connect-content">
+              <div className="youtube-connect-icon"><Youtube size={30}/></div>
+              <div><strong>Login Google dengan akun pemilik channel</strong><p>KUBANGKATA hanya meminta izin untuk membaca channel dan mengunggah video. Video tidak akan diunggah otomatis pada tahap ini. Anda tetap memeriksa video, judul, deskripsi, tag, dan jadwal sebelum menyetujui upload.</p></div>
+            </div>
+            {!session ? <div className="render-hint">Silakan masuk ke akun KUBANGKATA terlebih dahulu.</div> : <button type="button" className="button-primary" onClick={connectYouTube} disabled={youtubeConnecting}><Youtube size={16}/>{youtubeConnecting ? 'Menghubungkan…' : 'Hubungkan YouTube dengan Google'}</button>}
+            {youtubeNotice && <div className="inline-notice youtube-notice">{youtubeNotice}</div>}
+            <div className="youtube-schedule-note"><strong>Rencana jadwal publikasi</strong><span>06.00 WIB — Motivasi</span><span>12.00 WIB — Kehidupan</span><span>19.00 WIB — Renungan</span><small>Mulai 4 Desember 2026. Satu video per kategori per hari. Thumbnail tidak akan dikirim ke YouTube.</small></div>
+          </section>}
 
           {activeNav === 'Dashboard' && <section className="dashboard-overview" id="dashboard-overview">
             {!session ? <div className="panel dashboard-login"><div className="dashboard-card-icon"><LayoutDashboard size={20}/></div><h2>Dashboard kreator</h2><p>Masuk ke akun untuk melihat statistik video, token AI, dan estimasi biaya thumbnail Anda.</p><button className="button-primary" onClick={() => { setAuthNotice(''); setAuthOpen(true); }}>Masuk / Daftar</button></div>

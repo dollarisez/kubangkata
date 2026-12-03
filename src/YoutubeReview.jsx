@@ -128,7 +128,8 @@ export default function YoutubeReview({ session, supabase }) {
         youtube_title: title, youtube_description: description, youtube_tags: tags, youtube_metadata_status: 'ready'
       }).eq('id', project.id).eq('user_id', session.user.id);
       if (metadataError) throw metadataError;
-      const { data, error: uploadError } = await supabase.functions.invoke('youtube-upload-approved', { body: { project_id: project.id } });
+      const selectedSlot = new Date(slot.date + 'T' + slot.time + ':00+07:00').toISOString();
+      const { data, error: uploadError } = await supabase.functions.invoke('youtube-upload-approved', { body: { project_id: project.id, scheduled_publish_at: selectedSlot } });
       if (uploadError) {
         let detail = uploadError.message || 'Upload YouTube gagal.';
         try {

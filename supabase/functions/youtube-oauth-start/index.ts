@@ -54,7 +54,7 @@ Deno.serve(async (req) => {
       client_id: clientId,
       redirect_uri: callbackUrl,
       response_type: "code",
-      scope: "https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly",
+      scope: "https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly https://www.googleapis.com/auth/youtube.force-ssl",
       access_type: "offline",
       prompt: "consent",
       include_granted_scopes: "true",

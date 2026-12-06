@@ -116,8 +116,11 @@ def download_latest_migrated_voice_sample(destination, gender="female"):
 engine.download_latest_voice_sample = download_latest_migrated_voice_sample
 
 
+from functools import lru_cache
+
+
+@lru_cache(maxsize=1)
 def load_kubangkata_logo():
-    from functools import lru_cache
     from PIL import Image
     logo_path = Path(__file__).resolve().parent / "assets" / "kubangkata-logo.png"
     if not logo_path.is_file():

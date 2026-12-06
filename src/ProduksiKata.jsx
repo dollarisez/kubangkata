@@ -87,7 +87,7 @@ export default function ProduksiKata({ session, supabase }) {
       const female = files.find(x => !/(^male-|\\-pa2\\.(mp3|wav)$)/i.test(x.name));
       const resolve = async file => {
         if (!file) return null;
-        const path = file.folder + '/' + file.name;
+        const path = file.name.includes('/') ? file.name : file.folder + '/' + file.name;
         const { data } = await supabase.storage.from('produksi-kata-voice-samples').createSignedUrl(path, 3600);
         return data?.signedUrl ? { name: file.name, path, url: data.signedUrl } : { name: file.name, path, url: '' };
       };

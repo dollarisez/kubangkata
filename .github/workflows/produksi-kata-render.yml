@@ -70,8 +70,8 @@ jobs:
 
       - name: Process one queued Produksi Kata job
         env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          SUPABASE_URL: ${{ secrets.KUBANGKATA_SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.KUBANGKATA_SUPABASE_SECRET_KEY }}
           MAX_RENDER_UPLOAD_BYTES: 50331648
           WHISPER_MODEL: small
           WHISPER_CACHE_DIR: /home/runner/.cache/huggingface

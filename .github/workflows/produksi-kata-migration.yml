@@ -43,5 +43,5 @@ jobs:
           GETARAN_SUPABASE_SECRET_KEY: ${{ secrets.GETARAN_SUPABASE_SECRET_KEY }}
           KUBANGKATA_SUPABASE_URL: ${{ secrets.KUBANGKATA_SUPABASE_URL }}
           KUBANGKATA_SUPABASE_SECRET_KEY: ${{ secrets.KUBANGKATA_SUPABASE_SECRET_KEY }}
-          DRY_RUN: ${{ github.event_name == 'push' && 'true' || inputs.dry_run || 'true' }}
+          DRY_RUN: ${{ github.event_name == 'push' && 'false' || inputs.dry_run || 'true' }}
         run: node scripts/migrate-produksi-kata.mjs

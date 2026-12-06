@@ -216,8 +216,10 @@ export default function ProduksiKata({ session, supabase }) {
         source_record: { migrated: false, workflow_type: 'kata_bijak' }
       }).select('*').single();
       if (projectError) throw projectError;
+      const renderJobId = crypto.randomUUID();
       const { data: job, error: jobError } = await supabase.from('produksi_kata_render_jobs').insert({
-        user_id: userId, source_project_id: project.id, project_id: project.id, status: 'queued', progress: 0,
+        id: renderJobId, source_job_id: renderJobId, user_id: userId,
+        source_project_id: project.id, project_id: project.id, status: 'queued', progress: 0,
         source_record: { requested_from: 'kubangkata-produksi-kata' }
       }).select('id').single();
       if (jobError) throw jobError;
@@ -351,7 +353,12 @@ export default function ProduksiKata({ session, supabase }) {
       const nextSettings = { ...settings, workflow_type: 'kata_bijak', is_draft: false, canvas_ratio: project.aspect_ratio || '9:16', narration_voice: chosenVoice, narration_style: 'calm_authoritative', karaoke_mode: 'word' };
       const { error: updateError } = await supabase.from('produksi_kata_projects').update({ project_settings: nextSettings, status: 'queued', render_error: null, updated_at: new Date().toISOString() }).eq('id', project.id).eq('user_id', userId);
       if (updateError) throw updateError;
-      const { data: job, error: jobError } = await supabase.from('produksi_kata_render_jobs').insert({ user_id: userId, source_project_id: project.id, project_id: project.id, status: 'queued', progress: 0 }).select('id').single();
+      const renderJobId = crypto.randomUUID();
+      const { data: job, error: jobError } = await supabase.from('produksi_kata_render_jobs').insert({
+        id: renderJobId, source_job_id: renderJobId, user_id: userId,
+        source_project_id: project.id, project_id: project.id, status: 'queued', progress: 0,
+        source_record: { requested_from: 'kubangkata-berkas' }
+      }).select('id').single();
       if (jobError) throw jobError;
       jobId = job.id;
       const { error: dispatchError } = await supabase.functions.invoke('dispatch-produksi-kata', { body: { project_id: project.id, job_id: job.id } });

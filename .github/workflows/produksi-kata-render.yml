@@ -1,0 +1,75 @@
+name: KUBANGKATA Produksi Kata Render
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  render:
+    name: Render one Produksi Kata job
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Checkout KUBANGKATA
+        uses: actions/checkout@v4
+
+      - name: Checkout GETARAN renderer source
+        uses: actions/checkout@v4
+        with:
+          repository: untungaqlagibejo/Getaran
+          ref: main
+          path: getaran-source
+
+      - name: Install FFmpeg and Docker
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg fonts-dejavu-core docker.io
+          sudo systemctl start docker
+
+      - name: Cache Whisper model
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: kubangkata-produksi-kata-whisper-small-${{ runner.os }}-v1
+
+      - name: Cache Laras Indonesian voice model
+        id: cache-laras
+        uses: actions/cache@v4
+        with:
+          path: /home/runner/.cache/laras/models
+          key: kubangkata-laras-0.2.1-${{ runner.os }}-v1
+
+      - name: Download Laras model when not cached
+        if: steps.cache-laras.outputs.cache-hit != 'true'
+        env:
+          LARAS_MODELS_DIR: /home/runner/.cache/laras/models
+        run: |
+          mkdir -p "$LARAS_MODELS_DIR" /tmp/laras-ref
+          git clone --depth 1 https://github.com/Urdemonlord/laras-tts.git /tmp/laras-tts
+          bash /tmp/laras-tts/scripts/unduh-model.sh --dir "$LARAS_MODELS_DIR" --ref-dir /tmp/laras-ref --tanpa-ref
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: getaran-source/render-worker/requirements.txt
+
+      - name: Install GETARAN renderer dependencies
+        working-directory: getaran-source/render-worker
+        run: pip install -r requirements.txt
+
+      - name: Validate Produksi Kata renderer syntax
+        run: python -m py_compile render-worker/run_produksi_kata.py getaran-source/render-worker/worker.py getaran-source/render-worker/shorts.py getaran-source/render-worker/lyrics.py
+
+      - name: Process one queued Produksi Kata job
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          MAX_RENDER_UPLOAD_BYTES: 50331648
+          WHISPER_MODEL: small
+          WHISPER_CACHE_DIR: /home/runner/.cache/huggingface
+          LARAS_MODELS_DIR: /home/runner/.cache/laras/models
+        run: python render-worker/run_produksi_kata.py

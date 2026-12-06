@@ -81,6 +81,40 @@ engine.storage_list_names = mapped_list_names
 engine.VOICE_SAMPLE_USER_ID = SOURCE_USER_FOLDER
 engine.LARAS_MODELS_DIR = os.getenv("LARAS_MODELS_DIR", "/home/runner/.cache/laras/models")
 
+DESTINATION_USER_ID = "4870f023-443a-4c5d-99ca-ec09358e636f"
+
+
+def download_latest_migrated_voice_sample(destination, gender="female"):
+    candidates = []
+    for prefix in (SOURCE_USER_FOLDER, DESTINATION_USER_ID):
+        rows = engine.api(
+            "POST",
+            "/storage/v1/object/list/produksi-kata-voice-samples",
+            json={"prefix": prefix, "limit": 1000, "offset": 0, "sortBy": {"column": "created_at", "order": "desc"}},
+        )
+        for row in rows or []:
+            name = row.get("name", "")
+            if not name or not name.lower().endswith((".mp3", ".wav")):
+                continue
+            basename = name.rsplit("/", 1)[-1].lower()
+            is_male = basename.startswith("male-") or basename.endswith(("-pa2.mp3", "-pa2.wav"))
+            if (gender == "male") != is_male:
+                continue
+            path = name if name.startswith(prefix + "/") else prefix + "/" + name
+            candidates.append((row.get("created_at") or row.get("updated_at") or "", path))
+    if not candidates:
+        label = "laki-laki" if gender == "male" else "perempuan"
+        raise RuntimeError(f"Sampel suara kloning {label} tidak ditemukan. Upload sampel pada menu Produksi Kata.")
+    candidates.sort(key=lambda item: item[0], reverse=True)
+    object_path = candidates[0][1]
+    engine.storage_download("gv-voice-samples", object_path, destination)
+    if os.path.getsize(destination) < 10_000:
+        raise RuntimeError("File sampel suara privat terlalu kecil atau tidak valid.")
+    print(f"[TTS] Sampel suara privat siap digunakan: {Path(object_path).name}", flush=True)
+
+
+engine.download_latest_voice_sample = download_latest_migrated_voice_sample
+
 
 def load_kubangkata_logo():
     from functools import lru_cache

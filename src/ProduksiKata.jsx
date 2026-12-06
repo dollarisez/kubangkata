@@ -54,6 +54,19 @@ export default function ProduksiKata({ session, supabase }) {
   const [error, setError] = useState('');
   const [filter, setFilter] = useState('semua');
   const [selectedProject, setSelectedProject] = useState(null);
+  const [activePlaylist, setActivePlaylist] = useState(PLAYLISTS[0]);
+  const [draftTitle, setDraftTitle] = useState('');
+  const [draftQuote, setDraftQuote] = useState('');
+  const [draftRatio, setDraftRatio] = useState('9:16');
+  const [draftVoice, setDraftVoice] = useState('id-ID-GadisNeural');
+  const [draftBackgroundId, setDraftBackgroundId] = useState('');
+  const [draftMusicId, setDraftMusicId] = useState('');
+  const [draftEditingId, setDraftEditingId] = useState('');
+  const [draftBackgroundFile, setDraftBackgroundFile] = useState(null);
+  const [draftMusicFile, setDraftMusicFile] = useState(null);
+  const [draftBusy, setDraftBusy] = useState('');
+  const [activeRenderId, setActiveRenderId] = useState('');
+  const [renderStates, setRenderStates] = useState({});
 
   const loadData = useCallback(async () => {
     if (!userId || !supabase) { setProjects([]); setAssets({ background: [], music: [], thumbnail: [], video: [] }); setLoading(false); return; }
@@ -183,6 +196,109 @@ export default function ProduksiKata({ session, supabase }) {
     finally { setBusy(''); }
   }
 
+  const draftRows = projects.filter(project => {
+    const settings = typeof project.project_settings === 'string' ? (() => { try { return JSON.parse(project.project_settings); } catch { return {}; } })() : (project.project_settings || {});
+    return settings.workflow_type === 'kata_bijak' && settings.is_draft !== false && project.category === activePlaylist;
+  });
+
+  async function saveDraft(event) {
+    event.preventDefault();
+    if (!userId || !draftQuote.trim()) { setError('Kata Bijak wajib diisi.'); return; }
+    setDraftBusy('save'); setError(''); setNotice('');
+    let newBackground = null, newMusic = null;
+    try {
+      if (draftBackgroundFile) newBackground = await uploadAsset('background', draftBackgroundFile);
+      if (draftMusicFile) newMusic = await uploadAsset('music', draftMusicFile);
+      const values = {
+        title: draftTitle.trim(),
+        quote_text: draftQuote.trim(),
+        category: activePlaylist,
+        aspect_ratio: draftRatio,
+        music_asset_id: newMusic?.id || draftMusicId || null,
+        background_asset_id: newBackground?.id || draftBackgroundId || null,
+        project_settings: {
+          editor_version: 1, canvas_ratio: draftRatio, workflow_type: 'kata_bijak',
+          is_draft: true, narration_voice: draftVoice,
+          narration_style: 'calm_authoritative', karaoke_mode: 'word'
+        },
+        status: 'queued'
+      };
+      const result = draftEditingId
+        ? await supabase.from('produksi_kata_projects').update(values).eq('id', draftEditingId).eq('user_id', userId).select('*').single()
+        : await supabase.from('produksi_kata_projects').insert({ ...values, user_id: userId, source_user_id: userId, source_record: { migrated: false, workflow_type: 'kata_bijak', is_draft: true } }).select('*').single();
+      if (result.error) throw result.error;
+      setProjects(current => draftEditingId ? current.map(x => x.id === draftEditingId ? result.data : x) : [result.data, ...current]);
+      setDraftTitle(''); setDraftQuote(''); setDraftRatio('9:16'); setDraftVoice('id-ID-GadisNeural');
+      setDraftBackgroundId(''); setDraftMusicId(''); setDraftBackgroundFile(null); setDraftMusicFile(null); setDraftEditingId('');
+      setNotice(draftEditingId ? 'Berkas berhasil diperbarui.' : 'Berkas berhasil disimpan. Baris kosong berikutnya siap diisi.');
+    } catch (e) { setError('Gagal menyimpan berkas: ' + e.message); }
+    finally { setDraftBusy(''); }
+  }
+
+  function editDraft(project) {
+    const settings = typeof project.project_settings === 'string' ? (() => { try { return JSON.parse(project.project_settings); } catch { return {}; } })() : (project.project_settings || {});
+    setDraftEditingId(project.id); setActivePlaylist(project.category || PLAYLISTS[0]);
+    setDraftTitle(project.title || ''); setDraftQuote(project.quote_text || '');
+    setDraftRatio(project.aspect_ratio || settings.canvas_ratio || '9:16');
+    setDraftVoice(settings.narration_voice || 'id-ID-GadisNeural');
+    setDraftBackgroundId(project.background_asset_id || ''); setDraftMusicId(project.music_asset_id || '');
+    setDraftBackgroundFile(null); setDraftMusicFile(null); setTab('berkas');
+    document.getElementById('produksi-kata-berkas-form')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  async function createDraftVideo(project) {
+    if (activeRenderId) { setError('Tunggu render yang sedang berjalan selesai.'); return; }
+    const settings = typeof project.project_settings === 'string' ? (() => { try { return JSON.parse(project.project_settings); } catch { return {}; } })() : (project.project_settings || {});
+    const chosenVoice = settings.narration_voice || 'id-ID-GadisNeural';
+    if ((chosenVoice === 'laras-cloned' || chosenVoice === 'laras-female-cloned') && !voiceSamples.female) {
+      setError('Sampel kloning perempuan belum ditemukan. Upload sampel atau pilih suara bawaan.'); return;
+    }
+    if (chosenVoice === 'laras-male-cloned' && !voiceSamples.male) {
+      setError('Sampel kloning laki-laki belum ditemukan. Upload sampel atau pilih suara bawaan.'); return;
+    }
+    setDraftBusy(project.id); setError(''); setNotice('');
+    let jobId = '';
+    try {
+      const nextSettings = { ...settings, workflow_type: 'kata_bijak', is_draft: false, canvas_ratio: project.aspect_ratio || '9:16', narration_voice: chosenVoice, narration_style: 'calm_authoritative', karaoke_mode: 'word' };
+      const { error: updateError } = await supabase.from('produksi_kata_projects').update({ project_settings: nextSettings, status: 'queued', render_error: null, updated_at: new Date().toISOString() }).eq('id', project.id).eq('user_id', userId);
+      if (updateError) throw updateError;
+      const { data: job, error: jobError } = await supabase.from('produksi_kata_render_jobs').insert({ user_id: userId, source_project_id: project.id, project_id: project.id, status: 'queued', progress: 0 }).select('id').single();
+      if (jobError) throw jobError;
+      jobId = job.id;
+      const { error: dispatchError } = await supabase.functions.invoke('dispatch-produksi-kata', { body: { project_id: project.id, job_id: job.id } });
+      if (dispatchError) throw dispatchError;
+      setActiveRenderId(project.id);
+      setRenderStates(current => ({ ...current, [project.id]: 'Sedang dibuat' }));
+      setNotice('Video untuk berkas ini mulai diproses. Berkas lain tidak ikut dibuat.');
+      await loadData();
+    } catch (e) {
+      if (jobId) await supabase.from('produksi_kata_render_jobs').update({ status: 'failed', error_message: e.message, finished_at: new Date().toISOString() }).eq('id', jobId).eq('user_id', userId);
+      await supabase.from('produksi_kata_projects').update({ project_settings: { ...settings, workflow_type: 'kata_bijak', is_draft: true }, status: 'queued' }).eq('id', project.id).eq('user_id', userId);
+      setError('Gagal memulai render: ' + e.message);
+    } finally { setDraftBusy(''); }
+  }
+
+  useEffect(() => {
+    if (!activeRenderId) return undefined;
+    let active = true;
+    const poll = async () => {
+      const { data: job, error: pollError } = await supabase.from('produksi_kata_render_jobs').select('status,progress,error_message').eq('project_id', activeRenderId).order('created_at', { ascending: false }).limit(1).maybeSingle();
+      if (!active || pollError) return;
+      if (job) setRenderStates(current => ({ ...current, [activeRenderId]: job.status === 'completed' ? 'Selesai' : job.status === 'failed' ? 'Gagal' : 'Sedang dibuat · ' + Number(job.progress || 0) + '%' }));
+      if (job?.status === 'completed') {
+        setActiveRenderId(''); setNotice('Selesai! Video tersimpan di Riwayat Kata Bijak.'); await loadData();
+      } else if (job?.status === 'failed') {
+        const project = projects.find(x => x.id === activeRenderId);
+        const settings = project?.project_settings || {};
+        await supabase.from('produksi_kata_projects').update({ project_settings: { ...settings, is_draft: true }, status: 'queued' }).eq('id', activeRenderId).eq('user_id', userId);
+        setActiveRenderId(''); setError(job.error_message || 'Render gagal. Berkas dapat dicoba kembali.'); await loadData();
+      }
+    };
+    poll();
+    const timer = window.setInterval(poll, 4000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [activeRenderId, userId]);
+
   async function deleteProject(project) {
     if (!window.confirm('Hapus proyek ini? File hasil render yang terkait juga akan dihapus.')) return;
     setBusy(project.id); setError('');
@@ -240,7 +356,31 @@ export default function ProduksiKata({ session, supabase }) {
         </form>
         <aside className="pk-panel pk-summary"><div className="studio-section-title"><span>RINGKASAN PRODUKSI</span><strong>Pengaturan video</strong></div><div className="pk-summary-card"><span>RASIO</span><strong>{ratio}</strong></div><div className="pk-summary-card"><span>SUARA</span><strong>{voice === 'laras-cloned' ? 'Suara Kloning Saya' : voice}</strong></div><div className="pk-summary-card"><span>VIDEO LATAR</span><strong>{projectAssets.background.find(x => x.id === backgroundId)?.name || 'Hitam polos'}</strong></div><div className="pk-summary-card"><span>MUSIK LATAR</span><strong>{projectAssets.music.find(x => x.id === musicId)?.name || 'Tanpa musik'}</strong></div></aside>
       </div>}
-      {tab === 'berkas' && <div className="pk-panel"><div className="studio-section-title"><span>BUAT BERKAS</span><strong>Daftar proyek kata bijak</strong></div><p className="pk-help">Daftar proyek dan berkas yang sudah dimigrasikan tetap tersedia. Pengelolaan batch akan disambungkan pada tahap berikutnya.</p></div>}
+      {tab === 'berkas' && <div className="pk-berkas">
+        <div className="pk-playlists">{PLAYLISTS.map(name => <button type="button" key={name} className={activePlaylist === name ? 'active' : ''} onClick={() => { setActivePlaylist(name); setDraftEditingId(''); setError(''); setNotice(''); }}>{name} <small>({projects.filter(p => p.category === name && p.project_settings?.workflow_type === 'kata_bijak' && p.project_settings?.is_draft !== false).length})</small></button>)}</div>
+        <form id="produksi-kata-berkas-form" className="pk-panel pk-form" onSubmit={saveDraft}>
+          <div className="studio-section-title"><span>PLAYLIST TUJUAN</span><strong>{activePlaylist}</strong></div>
+          <label className="studio-label">Judul<input value={draftTitle} onChange={e => setDraftTitle(e.target.value)} maxLength={160} placeholder="Masukkan judul... (opsional)" /></label>
+          <label className="studio-label">Kata Bijak<textarea value={draftQuote} onChange={e => setDraftQuote(e.target.value)} rows={4} maxLength={10000} placeholder="Ketik atau tempel kata bijak di sini..." required /></label>
+          <div className="pk-berkas-grid">
+            <label className="studio-label">Video Latar<select value={draftBackgroundId} onChange={e => setDraftBackgroundId(e.target.value)}><option value="">Tanpa video latar</option>{projectAssets.background.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select><input type="file" accept="video/*,.mp4,.webm,.mov,.m4v" onChange={e => { const file=e.target.files?.[0]; e.target.value=''; if(file) setDraftBackgroundFile(file); }} /><small>{draftBackgroundFile?.name || 'Upload video latar opsional'}</small></label>
+            <label className="studio-label">Musik Latar<select value={draftMusicId} onChange={e => setDraftMusicId(e.target.value)}><option value="">Tanpa musik latar</option>{projectAssets.music.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select><input type="file" accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg" onChange={e => { const file=e.target.files?.[0]; e.target.value=''; if(file) setDraftMusicFile(file); }} /><small>{draftMusicFile?.name || 'Upload musik opsional'}</small></label>
+          </div>
+          <div className="pk-berkas-grid">
+            <label className="studio-label">Rasio layar<select value={draftRatio} onChange={e => setDraftRatio(e.target.value)}><option value="9:16">9:16 · Vertikal</option><option value="16:9">16:9 · Horizontal</option></select></label>
+            <label className="studio-label">Suara narasi<select value={draftVoice} onChange={e => setDraftVoice(e.target.value)}><option value="id-ID-GadisNeural">Perempuan — Gadis Neural</option><option value="id-ID-ArdiNeural">Laki-laki — Ardi Neural</option><option value="laras-female-cloned" disabled={!voiceSamples.female}>Kloning perempuan</option><option value="laras-male-cloned" disabled={!voiceSamples.male}>Kloning laki-laki</option></select></label>
+          </div>
+          {error && <div className="music-message error">{error}</div>}{notice && <div className="music-message success">{notice}</div>}
+          <button className="studio-render-button" type="submit" disabled={draftBusy !== ''}>{draftBusy === 'save' ? 'Menyimpan...' : draftEditingId ? 'SIMPAN PERUBAHAN' : '＋ SIMPAN'}</button>
+          {draftEditingId && <button type="button" className="preview-button" onClick={() => { setDraftEditingId(''); setDraftTitle(''); setDraftQuote(''); setDraftBackgroundId(''); setDraftMusicId(''); setDraftBackgroundFile(null); setDraftMusicFile(null); }}>Batal Edit</button>}
+        </form>
+        <div className="pk-panel pk-history"><div className="pk-history-head"><div><div className="eyebrow">DAFTAR MATERI</div><h2>Antrean berkas</h2></div><span>{draftRows.length} berkas tersimpan</span></div>
+          {draftRows.length === 0 ? <div className="music-empty">Belum ada berkas di playlist ini. Isi formulir di atas untuk menambahkan materi.</div> : <div className="pk-project-list">{draftRows.map((project,index) => <article className="pk-project-row" key={project.id}>
+            <div className="pk-project-icon">{String(index+1).padStart(2,'0')}</div><div className="pk-project-copy"><strong>{project.title || 'Tanpa judul'}</strong><span>{project.aspect_ratio || '9:16'} · {formatDate(project.created_at)}</span><small>{project.quote_text}</small><small>Video: {projectAssets.background.find(x => x.id === project.background_asset_id)?.name || 'Tanpa video'} · Musik: {projectAssets.music.find(x => x.id === project.music_asset_id)?.name || 'Tanpa musik'}</small></div>
+            <div className="pk-project-actions"><button type="button" onClick={() => editDraft(project)}>Edit</button><button type="button" className="danger" disabled={draftBusy === project.id} onClick={() => deleteProject(project)}>Hapus</button><button type="button" disabled={Boolean(activeRenderId) || draftBusy !== '' || renderStates[project.id] === 'Selesai'} onClick={() => createDraftVideo(project)}>{renderStates[project.id] === 'Selesai' ? '✓ Selesai' : activeRenderId === project.id ? 'Memproses…' : '▶ Buat'}</button></div>
+          </article>)}<div className="pk-empty-row">＋ Baris kosong — isi materi baru pada formulir di atas</div></div>}
+        </div>
+      </div>}
       <div className="pk-panel pk-history">
         <div className="pk-history-head"><div><div className="eyebrow">ARSIP PRODUKSI</div><h2>Riwayat Kata Bijak</h2></div><button className="history-refresh-button" onClick={loadData}>Muat ulang</button></div>
         <div className="history-category-tabs">{[['semua','Semua'],['narasi','Narasi'],['shorts','Shorts']].map(([key,label]) => <button key={key} className={filter === key ? 'active' : ''} onClick={() => setFilter(key)}>{label}</button>)}</div>

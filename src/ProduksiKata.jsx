@@ -1,0 +1,250 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import './produksi-kata.css';
+
+const PLAYLISTS = [
+  'LAGU GALAU & PATAH HATI',
+  'LAGU CINTA & ROMANTIS',
+  'MUSIK AKUSTIK & SANTAI',
+  'DANGDUT POP MODERN'
+];
+
+function classifyCategory(value) {
+  const text = String(value || '').toLocaleLowerCase('id-ID');
+  const rules = [
+    ['LAGU GALAU & PATAH HATI', ['galau','patah hati','kehilangan','ditinggalkan','perpisahan','putus','mantan','luka','kecewa','air mata','kesepian']],
+    ['LAGU CINTA & ROMANTIS', ['cinta','sayang','rindu','kasih','romantis','jatuh hati','kekasih','pasangan','setia','bersamamu','selamanya','pelukan']],
+    ['DANGDUT POP MODERN', ['dangdut','koplo','goyang','kendang','pesta','joget','bergoyang','gembira','ceria','asyik']],
+    ['MUSIK AKUSTIK & SANTAI', ['akustik','acoustic','gitar','santai','tenang','damai','relaks','pagi','senja','kopi','perjalanan','chill']]
+  ];
+  let best = PLAYLISTS[2], score = 0;
+  for (const [category, words] of rules) {
+    const next = words.reduce((sum, word) => sum + (text.includes(word) ? (word.includes(' ') ? 2 : 1) : 0), 0);
+    if (next > score) { best = category; score = next; }
+  }
+  return best;
+}
+
+const BUCKETS = {
+  background: 'produksi-kata-backgrounds',
+  music: 'produksi-kata-music',
+  thumbnail: 'produksi-kata-thumbnails',
+  video: 'produksi-kata-videos'
+};
+const formatDate = value => value ? new Date(value).toLocaleString('id-ID') : '—';
+const formatBytes = value => {
+  const bytes = Number(value || 0);
+  return bytes >= 1024 * 1024 ? (bytes / 1024 / 1024).toFixed(1) + ' MB' : Math.max(1, Math.round(bytes / 1024)) + ' KB';
+};
+
+export default function ProduksiKata({ session, supabase }) {
+  const userId = session?.user?.id;
+  const [tab, setTab] = useState('narasi');
+  const [projects, setProjects] = useState([]);
+  const [assets, setAssets] = useState({ background: [], music: [], thumbnail: [], video: [] });
+  const [voiceSamples, setVoiceSamples] = useState({ female: null, male: null });
+  const [title, setTitle] = useState('');
+  const [quote, setQuote] = useState('');
+  const [ratio, setRatio] = useState('9:16');
+  const [voice, setVoice] = useState('laras-cloned');
+  const [backgroundId, setBackgroundId] = useState('');
+  const [musicId, setMusicId] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState('');
+  const [notice, setNotice] = useState('');
+  const [error, setError] = useState('');
+  const [filter, setFilter] = useState('semua');
+  const [selectedProject, setSelectedProject] = useState(null);
+
+  const loadData = useCallback(async () => {
+    if (!userId || !supabase) { setProjects([]); setAssets({ background: [], music: [], thumbnail: [], video: [] }); setLoading(false); return; }
+    setLoading(true); setError('');
+    const [projectResult, assetResult, voiceResult] = await Promise.all([
+      supabase.from('produksi_kata_projects').select('*').eq('user_id', userId).order('created_at', { ascending: false }).limit(1000),
+      supabase.from('produksi_kata_assets').select('*').eq('user_id', userId).order('created_at', { ascending: false }).limit(1000),
+      supabase.storage.from('produksi-kata-voice-samples').list(userId, { limit: 100, sortBy: { column: 'created_at', order: 'desc' } })
+    ]);
+    if (projectResult.error) setError('Gagal memuat proyek: ' + projectResult.error.message);
+    else setProjects(projectResult.data || []);
+    if (assetResult.error) setError('Gagal memuat aset: ' + assetResult.error.message);
+    else {
+      const rows = assetResult.data || [];
+      setAssets({
+        background: rows.filter(x => x.asset_type === 'background'),
+        music: rows.filter(x => x.asset_type === 'music'),
+        thumbnail: rows.filter(x => x.asset_type === 'thumbnail'),
+        video: rows.filter(x => x.asset_type === 'video')
+      });
+    }
+    if (!voiceResult.error) {
+      const files = (voiceResult.data || []).filter(x => x?.name && /\\.(mp3|wav)$/i.test(x.name));
+      const male = files.find(x => /(^male-|\\-pa2\\.(mp3|wav)$)/i.test(x.name));
+      const female = files.find(x => !/(^male-|\\-pa2\\.(mp3|wav)$)/i.test(x.name));
+      const resolve = async file => {
+        if (!file) return null;
+        const path = userId + '/' + file.name;
+        const { data } = await supabase.storage.from('produksi-kata-voice-samples').createSignedUrl(path, 3600);
+        return data?.signedUrl ? { name: file.name, path, url: data.signedUrl } : { name: file.name, path, url: '' };
+      };
+      const [femaleSample, maleSample] = await Promise.all([resolve(female), resolve(male)]);
+      setVoiceSamples({ female: femaleSample, male: maleSample });
+    }
+    setLoading(false);
+  }, [userId, supabase]);
+
+  useEffect(() => { loadData(); }, [loadData]);
+
+  const projectAssets = useMemo(() => ({
+    background: assets.background.concat(assets.video),
+    music: assets.music
+  }), [assets]);
+
+  async function uploadAsset(type, file) {
+    if (!file || !userId) return;
+    const config = {
+      background: { bucket: BUCKETS.background, valid: file.type.startsWith('video/') || /\\.(mp4|webm|mov|m4v)$/i.test(file.name), max: 500 * 1024 * 1024, mime: file.type || 'video/mp4' },
+      music: { bucket: BUCKETS.music, valid: file.type.startsWith('audio/') || /\\.(mp3|wav|m4a|aac|ogg|flac)$/i.test(file.name), max: 50 * 1024 * 1024, mime: file.type || 'audio/mpeg' },
+      thumbnail: { bucket: BUCKETS.thumbnail, valid: ['image/jpeg','image/png','image/webp'].includes(file.type), max: 10 * 1024 * 1024, mime: file.type || 'image/jpeg' }
+    }[type];
+    if (!config.valid) throw new Error('Format file tidak sesuai.');
+    if (file.size > config.max) throw new Error('Ukuran file melewati batas yang diizinkan.');
+    const safeName = file.name.normalize('NFKD').replace(/[^a-zA-Z0-9._-]+/g, '-').replace(/^-+|-+$/g, '') || type;
+    const path = userId + '/' + crypto.randomUUID() + '-' + safeName;
+    const { error: uploadError } = await supabase.storage.from(config.bucket).upload(path, file, { contentType: config.mime, upsert: false });
+    if (uploadError) throw uploadError;
+    const { data, error: rowError } = await supabase.from('produksi_kata_assets').insert({
+      user_id: userId, source_user_id: userId, asset_type: type, name: file.name,
+      storage_bucket: config.bucket, storage_path: path, mime_type: config.mime,
+      size_bytes: file.size, metadata: { original_name: file.name }
+    }).select('*').single();
+    if (rowError) { await supabase.storage.from(config.bucket).remove([path]); throw rowError; }
+    setAssets(current => ({ ...current, [type]: [data, ...(current[type] || [])] }));
+    return data;
+  }
+
+  async function uploadVoice(event, gender) {
+    const file = event.target.files?.[0]; event.target.value = '';
+    if (!file) return;
+    if (!/\\.(mp3|wav)$/i.test(file.name) || file.size > 10 * 1024 * 1024) {
+      setError('Sampel suara harus MP3/WAV dan maksimal 10 MB.'); return;
+    }
+    setBusy('voice'); setError(''); setNotice('');
+    try {
+      const safeName = file.name.normalize('NFKD').replace(/[^a-zA-Z0-9._-]+/g, '-');
+      const path = userId + '/' + (gender === 'male' ? 'male-' : 'female-') + crypto.randomUUID() + '-' + safeName;
+      const { error: uploadError } = await supabase.storage.from('produksi-kata-voice-samples').upload(path, file, { contentType: file.type || (file.name.endsWith('.wav') ? 'audio/wav' : 'audio/mpeg'), upsert: false });
+      if (uploadError) throw uploadError;
+      setNotice('Sampel suara berhasil disimpan.');
+      await loadData();
+    } catch (e) { setError('Gagal menyimpan sampel: ' + e.message); }
+    finally { setBusy(''); }
+  }
+
+  async function submitProject(event) {
+    event.preventDefault();
+    if (!userId) { setError('Silakan masuk terlebih dahulu.'); return; }
+    if (!quote.trim()) { setError('Isi kata bijak wajib diisi.'); return; }
+    if (voice === 'laras-female-cloned' && !voiceSamples.female) { setError('Sampel kloning perempuan belum tersedia.'); return; }
+    if (voice === 'laras-male-cloned' && !voiceSamples.male) { setError('Sampel kloning laki-laki belum tersedia.'); return; }
+    setBusy('render'); setError(''); setNotice('');
+    try {
+      const projectTitle = title.trim() || quote.trim().split(/\\s+/).slice(0, 2).join(' ').slice(0, 160);
+      const category = classifyCategory(projectTitle + ' ' + quote);
+      const settings = {
+        editor_version: 1, canvas_ratio: ratio, workflow_type: 'kata_bijak',
+        narration_voice: voice, narration_style: 'calm_authoritative', karaoke_mode: 'word'
+      };
+      const { data: project, error: projectError } = await supabase.from('produksi_kata_projects').insert({
+        user_id: userId, source_user_id: userId, title: projectTitle, quote_text: quote.trim(),
+        category, aspect_ratio: ratio, status: 'queued', music_asset_id: musicId || null,
+        background_asset_id: backgroundId || null, project_settings: settings,
+        source_record: { migrated: false, workflow_type: 'kata_bijak' }
+      }).select('*').single();
+      if (projectError) throw projectError;
+      const { data: job, error: jobError } = await supabase.from('produksi_kata_render_jobs').insert({
+        user_id: userId, source_project_id: project.id, project_id: project.id, status: 'queued', progress: 0,
+        source_record: { requested_from: 'kubangkata-produksi-kata' }
+      }).select('id').single();
+      if (jobError) throw jobError;
+      const { data: dispatchData, error: dispatchError } = await supabase.functions.invoke('dispatch-produksi-kata', {
+        body: { project_id: project.id, job_id: job.id }
+      });
+      if (dispatchError) throw dispatchError;
+      if (dispatchData?.error) throw new Error(dispatchData.error);
+      setNotice('Proyek masuk antrean. Mesin render sedang dipanggil.');
+      setTitle(''); setQuote('');
+      await loadData();
+    } catch (e) { setError('Gagal memulai produksi: ' + (e.message || 'Kesalahan tidak diketahui.')); }
+    finally { setBusy(''); }
+  }
+
+  async function deleteProject(project) {
+    if (!window.confirm('Hapus proyek ini? File hasil render yang terkait juga akan dihapus.')) return;
+    setBusy(project.id); setError('');
+    try {
+      if (project.output_bucket && project.output_path) {
+        const { error: storageError } = await supabase.storage.from(project.output_bucket).remove([project.output_path]);
+        if (storageError) throw storageError;
+      }
+      const { error: deleteError } = await supabase.from('produksi_kata_projects').delete().eq('id', project.id).eq('user_id', userId);
+      if (deleteError) throw deleteError;
+      setProjects(current => current.filter(x => x.id !== project.id));
+      setNotice('Proyek berhasil dihapus.');
+    } catch (e) { setError('Gagal menghapus proyek: ' + e.message); }
+    finally { setBusy(''); }
+  }
+
+  const filteredProjects = projects.filter(project => {
+    const workflow = project.project_settings?.workflow_type || 'kata_bijak';
+    if (filter === 'narasi') return workflow === 'kata_bijak';
+    if (filter === 'shorts') return workflow === 'kata_bijak_short';
+    return true;
+  });
+
+  return <section className="content music-content produksi-kata-page" id="produksi-kata">
+    <div className="music-heading">
+      <div><div className="eyebrow">RUANG PRODUKSI NARASI</div><h1>Produksi <em>Kata.</em></h1><p>Kelola proyek, suara narasi, video latar, musik, dan hasil MP4.</p></div>
+      <div className="pk-heading-actions"><button type="button" className={tab === 'narasi' ? 'pk-tab active' : 'pk-tab'} onClick={() => setTab('narasi')}>Buat Narasi</button><button type="button" className={tab === 'berkas' ? 'pk-tab active' : 'pk-tab'} onClick={() => setTab('berkas')}>Buat Berkas</button></div>
+    </div>
+    {!userId ? <div className="music-empty"><strong>Masuk untuk membuka Produksi Kata.</strong><p>Gunakan akun KUBANGKATA untuk mengakses proyek yang sudah dimigrasikan.</p></div> : <>
+      {tab === 'narasi' && <div className="pk-layout">
+        <form className="pk-panel pk-form" onSubmit={submitProject}>
+          <div className="studio-section-title"><span>01 / TULISAN</span><strong>Siapkan kata bijak</strong></div>
+          <label className="studio-label">Judul<input value={title} onChange={e => setTitle(e.target.value)} maxLength={160} placeholder="Opsional — judul otomatis jika kosong" /></label>
+          <label className="studio-label">Isi kata bijak<textarea value={quote} onChange={e => setQuote(e.target.value)} rows={5} maxLength={10000} placeholder="Tuliskan kalimat yang akan dibacakan..." required /></label>
+          <div className="studio-category-hint">Playlist otomatis: <strong>{classifyCategory(title + ' ' + quote)}</strong></div>
+          <div className="studio-section-title"><span>02 / FORMAT VIDEO</span><strong>Rasio layar</strong></div>
+          <div className="pk-ratios"><button type="button" className={ratio === '9:16' ? 'selected' : ''} onClick={() => setRatio('9:16')}>9:16 <small>Vertikal · Shorts</small></button><button type="button" className={ratio === '16:9' ? 'selected' : ''} onClick={() => setRatio('16:9')}>16:9 <small>Horizontal · Maks. 3 menit</small></button></div>
+          <p className="studio-footnote">Durasi mengikuti suara narasi. 9:16 maksimal 60 detik; 16:9 maksimal 3 menit.</p>
+          <div className="studio-section-title"><span>03 / SUARA NARASI</span><strong>Pilih suara</strong></div>
+          <div className="pk-voice-grid">
+            <div><label className="studio-label">Sampel kloning perempuan<input type="file" accept=".mp3,.wav,audio/mpeg,audio/wav" disabled={busy === 'voice'} onChange={e => uploadVoice(e, 'female')} /></label><small>{voiceSamples.female?.name || 'Belum tersedia'}</small></div>
+            <div><label className="studio-label">Sampel kloning laki-laki<input type="file" accept=".mp3,.wav,audio/mpeg,audio/wav" disabled={busy === 'voice'} onChange={e => uploadVoice(e, 'male')} /></label><small>{voiceSamples.male?.name || 'Belum tersedia'}</small></div>
+          </div>
+          <label className="studio-label">Karakter suara<select value={voice} onChange={e => setVoice(e.target.value)}>
+            <option value="id-ID-GadisNeural">Perempuan — tenang dan lembut</option><option value="id-ID-ArdiNeural">Laki-laki — tenang dan tegas</option>
+            <option value="laras-female-cloned" disabled={!voiceSamples.female}>Kloning suara perempuan</option><option value="laras-male-cloned" disabled={!voiceSamples.male}>Kloning suara laki-laki</option><option value="laras-cloned">Suara Kloning Saya</option>
+          </select></label>
+          <div className="studio-section-title"><span>04 / MEDIA (OPSIONAL)</span><strong>Video dan musik latar</strong></div>
+          <label className="studio-label">Video latar<select value={backgroundId} onChange={e => setBackgroundId(e.target.value)}><option value="">Tanpa video latar — hitam polos</option>{projectAssets.background.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+          <label className="studio-label pk-upload-label">Upload video latar<input type="file" accept="video/*,.mp4,.webm,.mov,.m4v" onChange={async e => { const file = e.target.files?.[0]; e.target.value=''; if (!file) return; setBusy('asset'); setError(''); try { const item = await uploadAsset('background', file); setBackgroundId(item.id); setNotice('Video latar ditambahkan.'); } catch (x) { setError(x.message); } finally { setBusy(''); } }} /></label>
+          <label className="studio-label">Musik latar<select value={musicId} onChange={e => setMusicId(e.target.value)}><option value="">Tanpa musik latar</option>{projectAssets.music.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+          <label className="studio-label pk-upload-label">Upload musik latar<input type="file" accept="audio/*,.mp3,.wav,.m4a" onChange={async e => { const file=e.target.files?.[0]; e.target.value=''; if(!file)return; setBusy('asset'); setError(''); try { const item=await uploadAsset('music',file); setMusicId(item.id); setNotice('Musik latar ditambahkan.'); } catch(x) { setError(x.message); } finally { setBusy(''); } }} /></label>
+          {error && <div className="music-message error">{error}</div>}{notice && <div className="music-message success">{notice}</div>}
+          <button className="studio-render-button" type="submit" disabled={busy !== ''}>{busy === 'render' ? 'Menyiapkan render…' : '▶ BUAT VIDEO KATA BIJAK'}</button>
+        </form>
+        <aside className="pk-panel pk-summary"><div className="studio-section-title"><span>RINGKASAN PRODUKSI</span><strong>Pengaturan video</strong></div><div className="pk-summary-card"><span>RASIO</span><strong>{ratio}</strong></div><div className="pk-summary-card"><span>SUARA</span><strong>{voice === 'laras-cloned' ? 'Suara Kloning Saya' : voice}</strong></div><div className="pk-summary-card"><span>VIDEO LATAR</span><strong>{projectAssets.background.find(x => x.id === backgroundId)?.name || 'Hitam polos'}</strong></div><div className="pk-summary-card"><span>MUSIK LATAR</span><strong>{projectAssets.music.find(x => x.id === musicId)?.name || 'Tanpa musik'}</strong></div></aside>
+      </div>}
+      {tab === 'berkas' && <div className="pk-panel"><div className="studio-section-title"><span>BUAT BERKAS</span><strong>Daftar proyek kata bijak</strong></div><p className="pk-help">Daftar proyek dan berkas yang sudah dimigrasikan tetap tersedia. Pengelolaan batch akan disambungkan pada tahap berikutnya.</p></div>}
+      <div className="pk-panel pk-history">
+        <div className="pk-history-head"><div><div className="eyebrow">ARSIP PRODUKSI</div><h2>Riwayat Kata Bijak</h2></div><button className="history-refresh-button" onClick={loadData}>Muat ulang</button></div>
+        <div className="history-category-tabs">{[['semua','Semua'],['narasi','Narasi'],['shorts','Shorts']].map(([key,label]) => <button key={key} className={filter === key ? 'active' : ''} onClick={() => setFilter(key)}>{label}</button>)}</div>
+        {loading ? <div className="music-empty">Memuat proyek…</div> : filteredProjects.length === 0 ? <div className="music-empty">Belum ada proyek pada kategori ini.</div> : <div className="pk-project-list">{filteredProjects.map(project => <article className="pk-project-row" key={project.id}>
+          <div className="pk-project-icon">♫</div><div className="pk-project-copy"><strong>{project.title || project.quote_text || 'Tanpa judul'}</strong><span>{project.category || 'Tanpa playlist'} · {project.aspect_ratio || '9:16'} · {formatDate(project.created_at)}</span><small>{project.quote_text || 'Proyek Shorts / berkas lama'}</small>{project.render_error && <small className="pk-error-text">{project.render_error}</small>}</div>
+          <span className={'pk-status ' + (project.status === 'completed' ? 'done' : '')}>{String(project.status || 'draft').toUpperCase()}</span>
+          <div className="pk-project-actions">{project.output_path && project.output_bucket && <button type="button" onClick={async () => { const { data, error: e } = await supabase.storage.from(project.output_bucket).createSignedUrl(project.output_path, 3600); if (e) setError(e.message); else window.open(data.signedUrl, '_blank', 'noopener'); }}>Tonton / Unduh</button>}<button type="button" onClick={() => setSelectedProject(project)}>Detail</button><button type="button" className="danger" disabled={busy === project.id} onClick={() => deleteProject(project)}>Hapus</button></div>
+        </article>)}</div>}
+      </div>
+      {selectedProject && <div className="pk-modal-backdrop" onClick={() => setSelectedProject(null)}><div className="pk-modal" onClick={e => e.stopPropagation()}><button className="pk-modal-close" onClick={() => setSelectedProject(null)}>×</button><h2>{selectedProject.title || 'Detail Proyek'}</h2><p>{selectedProject.quote_text}</p><dl><dt>Status</dt><dd>{selectedProject.status}</dd><dt>Playlist</dt><dd>{selectedProject.category || '—'}</dd><dt>Rasio</dt><dd>{selectedProject.aspect_ratio || '—'}</dd><dt>Suara</dt><dd>{selectedProject.project_settings?.narration_voice || '—'}</dd><dt>Dibuat</dt><dd>{formatDate(selectedProject.created_at)}</dd></dl></div></div>}
+    </>}
+  </section>;
+}

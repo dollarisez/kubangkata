@@ -190,7 +190,7 @@ export default function ProduksiKata({ session, supabase }) {
         body: { project_id: project.id, job_id: job.id }
       });
       if (dispatchError) {
-        await supabase.from('produksi_kata_render_jobs').update({ status: 'failed', error_message: dispatchError.message, finished_at: new Date().toISOString() }).eq('id', job.id).eq('user_id', userId);
+        await supabase.from('produksi_kata_render_jobs').delete().eq('id', job.id).eq('user_id', userId);
         await supabase.from('produksi_kata_projects').update({ status: 'failed', render_error: dispatchError.message }).eq('id', project.id).eq('user_id', userId);
         throw dispatchError;
       }
@@ -280,7 +280,7 @@ export default function ProduksiKata({ session, supabase }) {
       setNotice('Video untuk berkas ini mulai diproses. Berkas lain tidak ikut dibuat.');
       await loadData();
     } catch (e) {
-      if (jobId) await supabase.from('produksi_kata_render_jobs').update({ status: 'failed', error_message: e.message, finished_at: new Date().toISOString() }).eq('id', jobId).eq('user_id', userId);
+      if (jobId) await supabase.from('produksi_kata_render_jobs').delete().eq('id', jobId).eq('user_id', userId);
       await supabase.from('produksi_kata_projects').update({ project_settings: { ...settings, workflow_type: 'kata_bijak', is_draft: true }, status: 'queued' }).eq('id', project.id).eq('user_id', userId);
       setError('Gagal memulai render: ' + e.message);
     } finally { setDraftBusy(''); }

@@ -83,20 +83,24 @@ async function main() {
   if (targetProjects.length !== 270) throw new Error(`Expected 270 source projects, found ${targetProjects.length}. Stop for review.`);
   if (!projectIds.length) return;
 
-  const assetIds = [...new Set(targetProjects.flatMap(p => [
-    p.music_asset_id, p.background_asset_id, p.thumbnail_asset_id, p.video_asset_id,
-  ]).filter(Boolean))];
-  const assets = [];
-  for (let i = 0; i < assetIds.length; i += 100) {
-    const { data, error } = await source.from('gv_media_assets').select('*').in('id', assetIds.slice(i, i + 100));
-    if (error) throw new Error(`gv_media_assets: ${error.message}`);
-    assets.push(...(data || []));
-  }
+  // Copy the complete Produksi Kata media libraries owned by the source account.
+  // This preserves backgrounds/music/thumbnails/videos available in the editor,
+  // not only the assets currently selected by an individual project.
+  const assets = await allRows('gv_media_assets', q => q.eq('user_id', sourceOwnerId));
   const assetById = new Map(assets.map(a => [a.id, a]));
-  for (const id of assetIds) if (!assetById.has(id)) throw new Error(`Referenced asset missing from source: ${id}`);
+  for (const p of targetProjects) {
+    for (const id of [p.music_asset_id, p.background_asset_id, p.thumbnail_asset_id, p.video_asset_id].filter(Boolean)) {
+      if (!assetById.has(id)) throw new Error(`Referenced asset missing from source library: ${id}`);
+    }
+  }
 
+  const { data: voiceFiles, error: voiceListError } = await source.storage
+    .from('gv-voice-samples')
+    .list(sourceOwnerId, { limit: 1000, offset: 0 });
+  if (voiceListError) throw new Error(`List voice samples: ${voiceListError.message}`);
+  const voiceSamples = (voiceFiles || []).filter(file => file.id && file.name);
   const jobs = await allRows('gv_render_jobs', q => q.in('project_id', projectIds));
-  console.log(`Found ${assets.length} linked assets and ${jobs.length} render jobs.`);
+  console.log(`Found ${assets.length} library assets, ${voiceSamples.length} voice samples and ${jobs.length} render jobs.`);
 
   let copiedObjects = 0;
   let totalBytes = 0;
@@ -131,6 +135,14 @@ async function main() {
       const { error } = await dest.from('produksi_kata_assets').upsert(row, { onConflict: 'source_asset_id' });
       if (error) throw new Error(`Insert asset ${a.id}: ${error.message}`);
     }
+  }
+
+  for (const file of voiceSamples) {
+    const srcPath = `${sourceOwnerId}/${file.name}`;
+    const destPath = `getaran-import/${sourceOwnerId}/${srcPath}`;
+    const result = await copyObject('gv-voice-samples', srcPath, 'produksi-kata-voice-samples', destPath, file.metadata?.mimetype || 'audio/mpeg');
+    totalBytes += result.bytes;
+    if (result.copied) copiedObjects++;
   }
 
   for (const p of targetProjects) {
@@ -196,7 +208,7 @@ async function main() {
     }
   }
 
-  console.log(`Completed ${dryRun ? 'DRY RUN' : 'LIVE migration'}: projects=${targetProjects.length}, assets=${assets.length}, jobs=${jobs.length}, storage_objects=${assets.length + targetProjects.filter(p => p.output_path).length}, verified_bytes=${totalBytes}, uploaded_objects=${copiedObjects}.`);
+  console.log(`Completed ${dryRun ? 'DRY RUN' : 'LIVE migration'}: projects=${targetProjects.length}, assets=${assets.length}, jobs=${jobs.length}, storage_objects=${assets.length + voiceSamples.length + targetProjects.filter(p => p.output_path).length}, voice_samples=${voiceSamples.length}, verified_bytes=${totalBytes}, uploaded_objects=${copiedObjects}.`);
 }
 
 main().catch(error => {

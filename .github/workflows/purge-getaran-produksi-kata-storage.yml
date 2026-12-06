@@ -29,5 +29,5 @@ jobs:
         env:
           GETARAN_SUPABASE_URL: ${{ secrets.GETARAN_SUPABASE_URL }}
           GETARAN_SUPABASE_SECRET_KEY: ${{ secrets.GETARAN_SUPABASE_SECRET_KEY }}
-          CONFIRM_PURGE: "false"
+          CONFIRM_PURGE: "true"
         run: node scripts/purge-getaran-produksi-kata-storage.mjs

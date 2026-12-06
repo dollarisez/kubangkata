@@ -95,9 +95,9 @@ export default function ProduksiKata({ session, supabase }) {
       const files = [
         ...(voiceResult[0]?.data || []).map(x => ({ ...x, folder: userId })),
         ...(voiceResult[1]?.data || []).map(x => ({ ...x, folder: 'getaran-import/b48efd1a-7c41-4bb1-b921-77adf73b3b77/b48efd1a-7c41-4bb1-b921-77adf73b3b77' }))
-      ].filter(x => x?.name && /\\.(mp3|wav)$/i.test(x.name));
-      const male = files.find(x => /(^male-|\\-pa2\\.(mp3|wav)$)/i.test(x.name));
-      const female = files.find(x => !/(^male-|\\-pa2\\.(mp3|wav)$)/i.test(x.name));
+      ].filter(x => x?.name && /\.(mp3|wav)$/i.test(x.name));
+      const male = files.find(x => /(^male-|\-pa2\.(mp3|wav)$)/i.test(x.name));
+      const female = files.find(x => !/(^male-|\-pa2\.(mp3|wav)$)/i.test(x.name));
       const resolve = async file => {
         if (!file) return null;
         const path = file.name.includes('/') ? file.name : file.folder + '/' + file.name;
@@ -122,8 +122,8 @@ export default function ProduksiKata({ session, supabase }) {
   async function uploadAsset(type, file) {
     if (!file || !userId) return;
     const config = {
-      background: { bucket: BUCKETS.background, valid: file.type.startsWith('video/') || /\\.(mp4|webm|mov|m4v)$/i.test(file.name), max: 500 * 1024 * 1024, mime: file.type || 'video/mp4' },
-      music: { bucket: BUCKETS.music, valid: file.type.startsWith('audio/') || /\\.(mp3|wav|m4a|aac|ogg|flac)$/i.test(file.name), max: 50 * 1024 * 1024, mime: file.type || 'audio/mpeg' },
+      background: { bucket: BUCKETS.background, valid: file.type.startsWith('video/') || /\.(mp4|webm|mov|m4v)$/i.test(file.name), max: 500 * 1024 * 1024, mime: file.type || 'video/mp4' },
+      music: { bucket: BUCKETS.music, valid: file.type.startsWith('audio/') || /\.(mp3|wav|m4a|aac|ogg|flac)$/i.test(file.name), max: 50 * 1024 * 1024, mime: file.type || 'audio/mpeg' },
       thumbnail: { bucket: BUCKETS.thumbnail, valid: ['image/jpeg','image/png','image/webp'].includes(file.type), max: 10 * 1024 * 1024, mime: file.type || 'image/jpeg' }
     }[type];
     if (!config.valid) throw new Error('Format file tidak sesuai.');
@@ -145,7 +145,7 @@ export default function ProduksiKata({ session, supabase }) {
   async function uploadVoice(event, gender) {
     const file = event.target.files?.[0]; event.target.value = '';
     if (!file) return;
-    if (!/\\.(mp3|wav)$/i.test(file.name) || file.size > 10 * 1024 * 1024) {
+    if (!/\.(mp3|wav)$/i.test(file.name) || file.size > 10 * 1024 * 1024) {
       setError('Sampel suara harus MP3/WAV dan maksimal 10 MB.'); return;
     }
     setBusy('voice'); setError(''); setNotice('');
@@ -168,7 +168,7 @@ export default function ProduksiKata({ session, supabase }) {
     if (voice === 'laras-male-cloned' && !voiceSamples.male) { setError('Sampel kloning laki-laki belum tersedia.'); return; }
     setBusy('render'); setError(''); setNotice('');
     try {
-      const projectTitle = title.trim() || quote.trim().split(/\\s+/).slice(0, 2).join(' ').slice(0, 160);
+      const projectTitle = title.trim() || quote.trim().split(/\s+/).slice(0, 2).join(' ').slice(0, 160);
       const category = classifyCategory(projectTitle + ' ' + quote);
       const settings = {
         editor_version: 1, canvas_ratio: ratio, workflow_type: 'kata_bijak',
@@ -189,8 +189,14 @@ export default function ProduksiKata({ session, supabase }) {
       const { data: dispatchData, error: dispatchError } = await supabase.functions.invoke('dispatch-produksi-kata', {
         body: { project_id: project.id, job_id: job.id }
       });
-      if (dispatchError) throw dispatchError;
+      if (dispatchError) {
+        await supabase.from('produksi_kata_render_jobs').update({ status: 'failed', error_message: dispatchError.message, finished_at: new Date().toISOString() }).eq('id', job.id).eq('user_id', userId);
+        await supabase.from('produksi_kata_projects').update({ status: 'failed', render_error: dispatchError.message }).eq('id', project.id).eq('user_id', userId);
+        throw dispatchError;
+      }
       if (dispatchData?.error) throw new Error(dispatchData.error);
+      setActiveRenderId(project.id);
+      setRenderStates(current => ({ ...current, [project.id]: 'Sedang dibuat' }));
       setNotice('Proyek masuk antrean. Mesin render sedang dipanggil.');
       setTitle(''); setQuote('');
       await loadData();

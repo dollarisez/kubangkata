@@ -1,0 +1,137 @@
+"""Run one migrated Produksi Kata render job using the proven GETARAN renderer."""
+import os
+import sys
+import time
+import traceback
+from pathlib import Path
+
+SOURCE_WORKER = Path(__file__).resolve().parents[1] / "getaran-source" / "render-worker"
+if not SOURCE_WORKER.is_dir():
+    raise RuntimeError("GETARAN render worker checkout is missing.")
+sys.path.insert(0, str(SOURCE_WORKER))
+
+import worker as engine  # noqa: E402
+
+SOURCE_USER_FOLDER = "getaran-import/b48efd1a-7c41-4bb1-b921-77adf73b3b77/b48efd1a-7c41-4bb1-b921-77adf73b3b77"
+BUCKET_MAP = {
+    "gv-backgrounds": "produksi-kata-backgrounds",
+    "gv-music": "produksi-kata-music",
+    "gv-thumbnails": "produksi-kata-thumbnails",
+    "gv-rendered-videos": "produksi-kata-rendered",
+    "gv-voice-samples": "produksi-kata-voice-samples",
+    "gv-videos": "produksi-kata-videos",
+}
+TABLE_MAP = {
+    "/rest/v1/gv_video_projects": "/rest/v1/produksi_kata_projects",
+    "/rest/v1/gv_media_assets": "/rest/v1/produksi_kata_assets",
+    "/rest/v1/gv_render_jobs": "/rest/v1/produksi_kata_render_jobs",
+}
+
+_original_api = engine.api
+_original_download = engine.storage_download
+_original_upload = engine.storage_upload
+_original_upload_image = engine.storage_upload_image
+_original_list_names = engine.storage_list_names
+
+
+def mapped_api(method, path, **kwargs):
+    for old, new in TABLE_MAP.items():
+        if path.startswith(old):
+            path = path.replace(old, new, 1)
+            break
+    for old, new in BUCKET_MAP.items():
+        marker = "/storage/v1/object/" + old
+        if path.startswith(marker):
+            path = path.replace(marker, "/storage/v1/object/" + new, 1)
+            break
+    if method.upper() == "PATCH" and path.startswith("/rest/v1/produksi_kata_projects"):
+        values = kwargs.get("json")
+        if isinstance(values, dict) and values.get("output_bucket") == "gv-rendered-videos":
+            values["output_bucket"] = "produksi-kata-rendered"
+    return _original_api(method, path, **kwargs)
+
+
+engine.api = mapped_api
+
+
+def mapped_download(bucket, object_path, destination):
+    return _original_download(BUCKET_MAP.get(bucket, bucket), object_path, destination)
+
+
+def mapped_upload(bucket, object_path, source):
+    return _original_upload(BUCKET_MAP.get(bucket, bucket), object_path, source)
+
+
+def mapped_upload_image(bucket, object_path, source):
+    return _original_upload_image(BUCKET_MAP.get(bucket, bucket), object_path, source)
+
+
+def mapped_list_names(bucket, prefix):
+    return _original_list_names(BUCKET_MAP.get(bucket, bucket), prefix)
+
+
+engine.storage_download = mapped_download
+engine.storage_upload = mapped_upload
+engine.storage_upload_image = mapped_upload_image
+engine.storage_list_names = mapped_list_names
+engine.VOICE_SAMPLE_USER_ID = SOURCE_USER_FOLDER
+engine.LARAS_MODELS_DIR = os.getenv("LARAS_MODELS_DIR", "/home/runner/.cache/laras/models")
+
+
+def load_kubangkata_logo():
+    from functools import lru_cache
+    from PIL import Image
+    logo_path = Path(__file__).resolve().parent / "assets" / "kubangkata-logo.png"
+    if not logo_path.is_file():
+        raise RuntimeError(f"Logo KUBANGKATA tidak ditemukan: {logo_path}")
+    with Image.open(logo_path) as source:
+        logo = source.convert("RGBA")
+    bounds = logo.getchannel("A").getbbox()
+    if bounds:
+        logo = logo.crop(bounds)
+    max_width, max_height = 440, 160
+    scale = min(max_width / logo.width, max_height / logo.height, 1.0)
+    return logo.resize((max(1, round(logo.width * scale)), max(1, round(logo.height * scale))), Image.Resampling.LANCZOS)
+
+
+engine.load_channel_logo = load_kubangkata_logo
+
+
+def claim_job():
+    rows = engine.api(
+        "GET",
+        "/rest/v1/produksi_kata_render_jobs",
+        params={"status": "eq.queued", "select": "id,project_id,user_id", "order": "created_at.asc", "limit": 1},
+    )
+    if not rows:
+        return None
+    row = rows[0]
+    claimed = engine.api(
+        "PATCH",
+        "/rest/v1/produksi_kata_render_jobs",
+        params={"id": "eq." + row["id"], "status": "eq.queued"},
+        json={"status": "processing", "progress": 1, "started_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())},
+        headers={**engine.HEADERS, "Prefer": "return=representation"},
+    )
+    if not claimed:
+        return None
+    return {"job_id": row["id"], "project_id": row["project_id"], "user_id": row["user_id"]}
+
+
+def main():
+    print("[KUBANGKATA] Produksi Kata renderer started.", flush=True)
+    job = claim_job()
+    if not job:
+        print("[KUBANGKATA] No queued Produksi Kata job; exiting.", flush=True)
+        return
+    print(f"[START] job={job['job_id']} project={job['project_id']}", flush=True)
+    try:
+        engine.process_job(job)
+    except Exception as error:
+        traceback.print_exc()
+        engine.fail_job(job, error)
+        raise
+
+
+if __name__ == "__main__":
+    main()

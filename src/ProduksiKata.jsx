@@ -206,7 +206,7 @@ export default function ProduksiKata({ session, supabase }) {
       const projectTitle = title.trim() || quote.trim().split(/\s+/).slice(0, 2).join(' ').slice(0, 160);
       const category = classifyCategory(projectTitle + ' ' + quote);
       const settings = {
-        editor_version: 1, canvas_ratio: ratio, workflow_type: 'kata_bijak',
+        editor_version: 1, canvas_ratio: ratio, workflow_type: 'kata_bijak', is_draft: false,
         narration_voice: voice, narration_style: 'calm_authoritative', karaoke_mode: 'word'
       };
       const { data: project, error: projectError } = await supabase.from('produksi_kata_projects').insert({

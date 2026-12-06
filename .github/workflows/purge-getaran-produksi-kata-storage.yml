@@ -1,4 +1,4 @@
-name: GETARAN Produksi Kata Storage Cleanup
+name: GETARAN Produksi Kata Voice Sample Cleanup
 
 on:
   push:

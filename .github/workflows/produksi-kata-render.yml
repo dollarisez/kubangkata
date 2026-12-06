@@ -25,8 +25,8 @@ jobs:
       - name: Install FFmpeg and Docker
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg fonts-dejavu-core docker.io
-          sudo systemctl start docker
+          sudo apt-get install -y ffmpeg fonts-dejavu-core
+          docker --version
 
       - name: Cache Whisper model
         uses: actions/cache@v4
@@ -63,6 +63,10 @@ jobs:
 
       - name: Validate Produksi Kata renderer syntax
         run: python -m py_compile render-worker/run_produksi_kata.py getaran-source/render-worker/worker.py getaran-source/render-worker/shorts.py getaran-source/render-worker/lyrics.py
+
+      - name: Test subtitle alignment and Shorts batch selection
+        working-directory: getaran-source/render-worker
+        run: python -m unittest test_lyrics.py test_shorts.py
 
       - name: Process one queued Produksi Kata job
         env:

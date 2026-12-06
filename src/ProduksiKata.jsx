@@ -112,6 +112,8 @@ export default function ProduksiKata({ session, supabase }) {
 
   useEffect(() => { loadData(); }, [loadData]);
 
+  const playlistOptions = useMemo(() => [...PLAYLISTS, ...new Set(projects.map(x => x.category).filter(x => x && !PLAYLISTS.includes(x)))], [projects]);
+
   const projectAssets = useMemo(() => ({
     background: assets.background.concat(assets.video),
     music: assets.music
@@ -357,7 +359,7 @@ export default function ProduksiKata({ session, supabase }) {
         <aside className="pk-panel pk-summary"><div className="studio-section-title"><span>RINGKASAN PRODUKSI</span><strong>Pengaturan video</strong></div><div className="pk-summary-card"><span>RASIO</span><strong>{ratio}</strong></div><div className="pk-summary-card"><span>SUARA</span><strong>{voice === 'laras-cloned' ? 'Suara Kloning Saya' : voice}</strong></div><div className="pk-summary-card"><span>VIDEO LATAR</span><strong>{projectAssets.background.find(x => x.id === backgroundId)?.name || 'Hitam polos'}</strong></div><div className="pk-summary-card"><span>MUSIK LATAR</span><strong>{projectAssets.music.find(x => x.id === musicId)?.name || 'Tanpa musik'}</strong></div></aside>
       </div>}
       {tab === 'berkas' && <div className="pk-berkas">
-        <div className="pk-playlists">{PLAYLISTS.map(name => <button type="button" key={name} className={activePlaylist === name ? 'active' : ''} onClick={() => { setActivePlaylist(name); setDraftEditingId(''); setError(''); setNotice(''); }}>{name} <small>({projects.filter(p => p.category === name && p.project_settings?.workflow_type === 'kata_bijak' && p.project_settings?.is_draft !== false).length})</small></button>)}</div>
+        <div className="pk-playlists">{playlistOptions.map(name => <button type="button" key={name} className={activePlaylist === name ? 'active' : ''} onClick={() => { setActivePlaylist(name); setDraftEditingId(''); setError(''); setNotice(''); }}>{name} <small>({projects.filter(p => p.category === name && p.project_settings?.workflow_type === 'kata_bijak' && p.project_settings?.is_draft !== false).length})</small></button>)}</div>
         <form id="produksi-kata-berkas-form" className="pk-panel pk-form" onSubmit={saveDraft}>
           <div className="studio-section-title"><span>PLAYLIST TUJUAN</span><strong>{activePlaylist}</strong></div>
           <label className="studio-label">Judul<input value={draftTitle} onChange={e => setDraftTitle(e.target.value)} maxLength={160} placeholder="Masukkan judul... (opsional)" /></label>

@@ -210,8 +210,9 @@ export default function ProduksiKata({ session, supabase }) {
         editor_version: 1, canvas_ratio: ratio, workflow_type: 'kata_bijak', is_draft: false,
         narration_voice: voice, narration_style: 'calm_authoritative', karaoke_mode: 'word'
       };
+      const projectId = crypto.randomUUID();
       const { data: project, error: projectError } = await supabase.from('produksi_kata_projects').insert({
-        user_id: userId, source_user_id: userId, title: projectTitle, quote_text: quote.trim(),
+        id: projectId, source_project_id: projectId, user_id: userId, source_user_id: userId, title: projectTitle, quote_text: quote.trim(),
         category, aspect_ratio: ratio, status: 'queued', music_asset_id: musicId || null,
         background_asset_id: backgroundId || null, project_settings: settings,
         source_record: { migrated: false, workflow_type: 'kata_bijak' }
@@ -283,12 +284,14 @@ export default function ProduksiKata({ session, supabase }) {
     if (!importRows.length || importing) return;
     setImporting(true); setError(''); setNotice('');
     try {
-      const values = importRows.map(row => ({
-        user_id: userId, source_user_id: userId, title: row.title, quote_text: row.quote,
+      const values = importRows.map(row => {
+        const projectId = crypto.randomUUID();
+        return {
+        id: projectId, source_project_id: projectId, user_id: userId, source_user_id: userId, title: row.title, quote_text: row.quote,
         category: activePlaylist, aspect_ratio: '9:16', status: 'queued',
         project_settings: { editor_version: 1, canvas_ratio: '9:16', workflow_type: 'kata_bijak', is_draft: true, narration_voice: draftVoice, narration_style: 'calm_authoritative', karaoke_mode: 'word' },
         source_record: { migrated: false, imported_from_csv: importFileName, source_line: row.line }
-      }));
+      }; });
       const { data, error: insertError } = await supabase.from('produksi_kata_projects').insert(values).select('*');
       if (insertError) throw insertError;
       setProjects(current => [...(data || []), ...current]);
@@ -322,7 +325,7 @@ export default function ProduksiKata({ session, supabase }) {
       };
       const result = draftEditingId
         ? await supabase.from('produksi_kata_projects').update(values).eq('id', draftEditingId).eq('user_id', userId).select('*').single()
-        : await supabase.from('produksi_kata_projects').insert({ ...values, user_id: userId, source_user_id: userId, source_record: { migrated: false, workflow_type: 'kata_bijak', is_draft: true } }).select('*').single();
+        : await (() => { const projectId = crypto.randomUUID(); return supabase.from('produksi_kata_projects').insert({ ...values, id: projectId, source_project_id: projectId, user_id: userId, source_user_id: userId, source_record: { migrated: false, workflow_type: 'kata_bijak', is_draft: true } }).select('*').single(); })();
       if (result.error) throw result.error;
       setProjects(current => draftEditingId ? current.map(x => x.id === draftEditingId ? result.data : x) : [result.data, ...current]);
       setDraftTitle(''); setDraftQuote(''); setDraftRatio('9:16'); setDraftVoice('id-ID-GadisNeural');

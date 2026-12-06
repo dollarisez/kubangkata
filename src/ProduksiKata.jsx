@@ -31,6 +31,38 @@ const BUCKETS = {
   video: 'produksi-kata-videos'
 };
 const formatDate = value => value ? new Date(value).toLocaleString('id-ID') : '—';
+
+function parseBerkasCsv(text) {
+  const rows = [];
+  let row = [], cell = '', quoted = false;
+  const source = String(text || '').replace(/^\\uFEFF/, '');
+  for (let i = 0; i < source.length; i++) {
+    const ch = source[i];
+    if (quoted) {
+      if (ch === '"' && source[i + 1] === '"') { cell += '"'; i++; }
+      else if (ch === '"') quoted = false;
+      else cell += ch;
+    } else if (ch === '"' && cell.length === 0) quoted = true;
+    else if (ch === ',') { row.push(cell); cell = ''; }
+    else if (ch === '\\n' || ch === '\\r') {
+      if (ch === '\\r' && source[i + 1] === '\\n') i++;
+      row.push(cell); rows.push(row); row = []; cell = '';
+    } else cell += ch;
+  }
+  row.push(cell);
+  if (row.some(value => value.trim())) rows.push(row);
+  if (rows.length < 2) throw new Error('CSV belum berisi baris data.');
+  const headers = rows[0].map(value => value.trim().toLocaleLowerCase('id-ID').replace(/\\s+/g, ' '));
+  const titleIndex = headers.findIndex(value => ['judul', 'title'].includes(value));
+  const quoteIndex = headers.findIndex(value => ['kata bijak', 'kata_bijak', 'quote', 'quote_text'].includes(value));
+  if (quoteIndex < 0) throw new Error('Kolom "Kata Bijak" tidak ditemukan. Gunakan header Judul,Kata Bijak.');
+  return rows.slice(1).map((values, index) => ({
+    line: index + 2,
+    title: titleIndex < 0 ? '' : (values[titleIndex] || '').trim().slice(0, 160),
+    quote: (values[quoteIndex] || '').trim().slice(0, 10000)
+  }));
+}
+
 const formatBytes = value => {
   const bytes = Number(value || 0);
   return bytes >= 1024 * 1024 ? (bytes / 1024 / 1024).toFixed(1) + ' MB' : Math.max(1, Math.round(bytes / 1024)) + ' KB';
@@ -67,6 +99,9 @@ export default function ProduksiKata({ session, supabase }) {
   const [draftBusy, setDraftBusy] = useState('');
   const [activeRenderId, setActiveRenderId] = useState('');
   const [renderStates, setRenderStates] = useState({});
+  const [importRows, setImportRows] = useState([]);
+  const [importFileName, setImportFileName] = useState('');
+  const [importing, setImporting] = useState(false);
 
   const loadData = useCallback(async () => {
     if (!userId || !supabase) { setProjects([]); setAssets({ background: [], music: [], thumbnail: [], video: [] }); setLoading(false); return; }
@@ -208,6 +243,52 @@ export default function ProduksiKata({ session, supabase }) {
     const settings = typeof project.project_settings === 'string' ? (() => { try { return JSON.parse(project.project_settings); } catch { return {}; } })() : (project.project_settings || {});
     return settings.workflow_type === 'kata_bijak' && settings.is_draft !== false && project.category === activePlaylist;
   });
+
+
+  function exportDraftsCsv() {
+    const quoteCell = value => '"' + String(value ?? '').replace(/"/g, '""') + '"';
+    const rows = [['Judul', 'Kata Bijak'], ...draftRows.map(item => [item.title || '', item.quote_text || ''])];
+    const csv = '\\uFEFF' + rows.map(row => row.map(quoteCell).join(',')).join('\\r\\n');
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+    const anchor = document.createElement('a');
+    anchor.href = url; anchor.download = 'kubangkata-berkas-kata-bijak.csv';
+    document.body.appendChild(anchor); anchor.click(); anchor.remove(); URL.revokeObjectURL(url);
+    setNotice(draftRows.length + ' berkas berhasil diekspor ke CSV.');
+  }
+
+  async function previewImportCsv(event) {
+    const file = event.target.files?.[0]; event.target.value = '';
+    if (!file) return;
+    setError(''); setNotice(''); setImportRows([]); setImportFileName('');
+    if (!/\\.csv$/i.test(file.name) && file.type !== 'text/csv') { setError('Pilih file CSV.'); return; }
+    if (file.size > 10 * 1024 * 1024) { setError('Ukuran CSV maksimal 10 MB.'); return; }
+    try {
+      const parsed = parseBerkasCsv(await file.text());
+      const valid = parsed.filter(row => row.quote);
+      if (!valid.length) throw new Error('Tidak ada baris dengan Kata Bijak yang terisi.');
+      setImportRows(valid); setImportFileName(file.name);
+      setNotice('CSV terbaca: ' + valid.length + ' baris siap ditambahkan.');
+    } catch (e) { setError(e.message || 'Gagal membaca CSV.'); }
+  }
+
+  async function importDraftsCsv() {
+    if (!importRows.length || importing) return;
+    setImporting(true); setError(''); setNotice('');
+    try {
+      const values = importRows.map(row => ({
+        user_id: userId, source_user_id: userId, title: row.title, quote_text: row.quote,
+        category: activePlaylist, aspect_ratio: '9:16', status: 'queued',
+        project_settings: { editor_version: 1, canvas_ratio: '9:16', workflow_type: 'kata_bijak', is_draft: true, narration_voice: draftVoice, narration_style: 'calm_authoritative', karaoke_mode: 'word' },
+        source_record: { migrated: false, imported_from_csv: importFileName, source_line: row.line }
+      }));
+      const { data, error: insertError } = await supabase.from('produksi_kata_projects').insert(values).select('*');
+      if (insertError) throw insertError;
+      setProjects(current => [...(data || []), ...current]);
+      setNotice((data || []).length + ' berkas baru berhasil diimpor. Berkas lama tetap tidak berubah.');
+      setImportRows([]); setImportFileName('');
+    } catch (e) { setError('Impor CSV gagal: ' + e.message); }
+    finally { setImporting(false); }
+  }
 
   async function saveDraft(event) {
     event.preventDefault();
@@ -379,6 +460,8 @@ export default function ProduksiKata({ session, supabase }) {
       </div>}
       {tab === 'berkas' && <div className="pk-berkas">
         <div className="pk-playlists">{playlistOptions.map(name => <button type="button" key={name} className={activePlaylist === name ? 'active' : ''} onClick={() => { setActivePlaylist(name); setDraftEditingId(''); setError(''); setNotice(''); }}>{name} <small>({projects.filter(p => p.category === name && p.project_settings?.workflow_type === 'kata_bijak' && p.project_settings?.is_draft !== false).length})</small></button>)}</div>
+        <div className="pk-panel pk-csv-tools"><div><strong>Kelola berkas dengan CSV</strong><small>Ekspor cadangan atau impor berkas baru tanpa menimpa data lama.</small></div><button type="button" onClick={exportDraftsCsv} disabled={!draftRows.length}>↓ Ekspor CSV</button><label>↑ Pilih CSV<input type="file" accept=".csv,text/csv" onChange={previewImportCsv} /></label></div>
+        {importRows.length > 0 && <div className="pk-panel pk-import-preview"><strong>{importFileName}</strong><small>{importRows.length} baris valid siap ditambahkan.</small><div>{importRows.slice(0,6).map(row => <p key={row.line}>{row.line}. {row.title || '(Tanpa judul)'} — {row.quote.slice(0,100)}</p>)}</div><button type="button" onClick={importDraftsCsv} disabled={importing}>{importing ? 'Mengimpor…' : '＋ Tambahkan ' + importRows.length + ' Berkas Baru'}</button><button type="button" onClick={() => { setImportRows([]); setImportFileName(''); }}>Batal</button></div>}
         <form id="produksi-kata-berkas-form" className="pk-panel pk-form" onSubmit={saveDraft}>
           <div className="studio-section-title"><span>PLAYLIST TUJUAN</span><strong>{activePlaylist}</strong></div>
           <label className="studio-label">Judul<input value={draftTitle} onChange={e => setDraftTitle(e.target.value)} maxLength={160} placeholder="Masukkan judul... (opsional)" /></label>

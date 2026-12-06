@@ -19,7 +19,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: untungaqlagibejo/Getaran
-          ref: main
+          ref: 214472f3297862af29825893a73c5c87705fd83d
           path: getaran-source
 
       - name: Install FFmpeg and Docker

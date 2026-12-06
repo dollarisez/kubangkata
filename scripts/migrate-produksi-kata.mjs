@@ -34,7 +34,7 @@ const destBucketFor = (type) => ({
   background: 'produksi-kata-backgrounds',
   music: 'produksi-kata-music',
   thumbnail: 'produksi-kata-thumbnails',
-  video: 'source-video',
+  video: 'produksi-kata-videos',
 }[type] || null);
 
 function safePath(path) {

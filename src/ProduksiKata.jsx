@@ -102,6 +102,7 @@ export default function ProduksiKata({ session, supabase }) {
   const [importRows, setImportRows] = useState([]);
   const [importFileName, setImportFileName] = useState('');
   const [importing, setImporting] = useState(false);
+  const [draftSearch, setDraftSearch] = useState('');
 
   const loadData = useCallback(async () => {
     if (!userId || !supabase) { setProjects([]); setAssets({ background: [], music: [], thumbnail: [], video: [] }); setLoading(false); return; }
@@ -246,6 +247,11 @@ export default function ProduksiKata({ session, supabase }) {
     return settings.workflow_type === 'kata_bijak' && settings.is_draft !== false && project.category === activePlaylist;
   });
 
+  const visibleDraftRows = useMemo(() => {
+    const term = draftSearch.trim().toLocaleLowerCase('id-ID');
+    if (!term) return draftRows;
+    return draftRows.filter(project => [project.title, project.quote_text].some(value => String(value || '').toLocaleLowerCase('id-ID').includes(term)));
+  }, [draftRows, draftSearch]);
 
   function exportDraftsCsv() {
     const quoteCell = value => '"' + String(value ?? '').replace(/"/g, '""') + '"';
@@ -486,7 +492,8 @@ export default function ProduksiKata({ session, supabase }) {
           {draftEditingId && <button type="button" className="preview-button" onClick={() => { setDraftEditingId(''); setDraftTitle(''); setDraftQuote(''); setDraftBackgroundId(''); setDraftMusicId(''); setDraftBackgroundFile(null); setDraftMusicFile(null); }}>Batal Edit</button>}
         </form>
         <div className="pk-panel pk-history"><div className="pk-history-head"><div><div className="eyebrow">DAFTAR MATERI</div><h2>Antrean berkas</h2></div><span>{draftRows.length} berkas tersimpan</span></div>
-          {draftRows.length === 0 ? <div className="music-empty">Belum ada berkas di playlist ini. Isi formulir di atas untuk menambahkan materi.</div> : <div className="pk-project-list">{draftRows.map((project,index) => <article className="pk-project-row" key={project.id}>
+          <label className="pk-search-field"><span className="sr-only">Cari materi</span><span aria-hidden="true">⌕</span><input type="search" value={draftSearch} onChange={e => setDraftSearch(e.target.value)} placeholder="Cari judul atau isi kata bijak..." aria-label="Cari di daftar materi" /></label>
+          {draftRows.length === 0 ? <div className="music-empty">Belum ada berkas di playlist ini. Isi formulir di atas untuk menambahkan materi.</div> : visibleDraftRows.length === 0 ? <div className="music-empty">Materi yang cocok dengan “{draftSearch}” tidak ditemukan.</div> : <div className="pk-project-list">{visibleDraftRows.map((project,index) => <article className="pk-project-row" key={project.id}>
             <div className="pk-project-icon">{String(index+1).padStart(2,'0')}</div><div className="pk-project-copy"><strong>{project.title || 'Tanpa judul'}</strong><span>{project.aspect_ratio || '9:16'} · {formatDate(project.created_at)}</span><small>{project.quote_text}</small><small>Video: {projectAssets.background.find(x => x.id === project.background_asset_id)?.name || 'Tanpa video'} · Musik: {projectAssets.music.find(x => x.id === project.music_asset_id)?.name || 'Tanpa musik'}</small></div>
             <div className="pk-project-actions"><button type="button" onClick={() => editDraft(project)}>Edit</button><label className="pk-upload-action">Thumbnail<input type="file" accept="image/png,image/jpeg,image/webp" onChange={e => { const file=e.target.files?.[0]; e.target.value=''; attachThumbnail(project,file); }} /></label><button type="button" className="danger" disabled={draftBusy === project.id} onClick={() => deleteProject(project)}>Hapus</button><button type="button" disabled={Boolean(activeRenderId) || draftBusy !== '' || renderStates[project.id] === 'Selesai'} onClick={() => createDraftVideo(project)}>{renderStates[project.id] === 'Selesai' ? '✓ Selesai' : activeRenderId === project.id ? 'Memproses…' : '▶ Buat'}</button></div>
           </article>)}<div className="pk-empty-row">＋ Baris kosong — isi materi baru pada formulir di atas</div></div>}

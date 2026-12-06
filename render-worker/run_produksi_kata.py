@@ -12,6 +12,20 @@ sys.path.insert(0, str(SOURCE_WORKER))
 
 import worker as engine  # noqa: E402
 
+# KUBANGKATA's title is metadata, not spoken quote text. The legacy
+# renderer prepends the title to the quote, so pass the quote as its
+# narration text and leave the title out of the generated subtitles.
+_original_generate_kata_bijak_speech = engine.generate_kata_bijak_speech
+
+
+def generate_quote_only_speech(title, quote, destination, voice="id-ID-GadisNeural"):
+    return _original_generate_kata_bijak_speech(
+        (quote or "").strip(), "", destination, voice=voice
+    )
+
+
+engine.generate_kata_bijak_speech = generate_quote_only_speech
+
 SOURCE_USER_FOLDER = "getaran-import/b48efd1a-7c41-4bb1-b921-77adf73b3b77/b48efd1a-7c41-4bb1-b921-77adf73b3b77"
 BUCKET_MAP = {
     "gv-backgrounds": "produksi-kata-backgrounds",

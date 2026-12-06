@@ -2,45 +2,49 @@
 
 Tanggal: 2026-12-06
 
-## Integrasi KUBANGKATA
+## KUBANGKATA
 
-- Menu Produksi Kata terpasang sebagai modul terpisah di aplikasi KUBANGKATA.
-- Alur Buat Narasi, Buat Berkas, pustaka aset, riwayat, pengelolaan thumbnail, serta impor/ekspor CSV telah ditambahkan.
+- Modul Produksi Kata terpasang sebagai fitur terpisah.
+- Alur Buat Narasi, Buat Berkas, pustaka aset, riwayat, pengelolaan thumbnail, serta impor/ekspor CSV tersedia.
 - Fitur lama KUBANGKATA tetap berada pada modul dan tabelnya sendiri.
-- Renderer menggunakan kode worker GETARAN yang dipin ke revisi `214472f3297862af29825893a73c5c87705fd83d`; tidak menyalin atau menghapus fitur produksi musik GETARAN.
-- Fungsi Edge `dispatch-produksi-kata` aktif dan mengirim antrean ke workflow GitHub Actions KUBANGKATA.
-- Workflow renderer dan pemeriksaan sintaks Python sudah tersedia.
-- Uji render MP4 end-to-end sengaja ditunda atas arahan pengguna.
+- Renderer memakai worker GETARAN yang dipin ke revisi `214472f3297862af29825893a73c5c87705fd83d`.
+- Edge Function `dispatch-produksi-kata` aktif dan mengirim antrean ke workflow GitHub Actions KUBANGKATA.
+- RLS berbasis pemilik aktif dan seluruh bucket Produksi Kata bersifat privat.
 
-## Hasil migrasi terverifikasi
+## Data yang sudah dipindahkan dan diverifikasi
 
 | Data | Jumlah |
 | --- | ---: |
-| Proyek Produksi Kata | 270 |
+| Proyek | 270 |
 | Aset pustaka | 104 |
 | Riwayat antrean render | 21 |
-| Video hasil render yang disalin | 42 |
-| File latar | 76 |
-| File musik | 16 |
+| MP4 hasil render | 42 |
+| Video latar | 76 |
+| Musik latar | 16 |
 | Thumbnail | 11 |
-| File video sumber | 1 |
-| Sampel suara kloning | 8 |
+| Video sumber | 1 |
+| Sampel suara narasi | 8 |
 
-Jumlah objek Storage tujuan: 154, tersebar pada enam bucket Produksi Kata.
+Jumlah objek Storage KUBANGKATA: 154 pada enam bucket Produksi Kata. Seluruh referensi aset proyek lengkap. Semua 42 proyek yang memiliki output mengarah ke bucket `produksi-kata-rendered`.
 
-Seluruh 42 proyek yang memiliki output telah diarahkan ke bucket `produksi-kata-rendered`; tidak ditemukan output dengan bucket kosong. Pemeriksaan relasi aset proyek tidak menemukan referensi aset yang hilang.
+## Pembersihan GETARAN selesai
 
-## Keamanan dan batas migrasi
+- Menu dan modul Produksi Kata dihapus dari navigasi GETARAN.
+- Komponen Buat Narasi dan Buat Berkas serta stylesheet khusus Produksi Kata dihapus dari kode GETARAN.
+- 270 proyek Produksi Kata dihapus dari `gv_video_projects`.
+- 21 antrean render yang terkait ikut terhapus melalui relasi cascade.
+- 42 MP4 hasil render dihapus dari bucket `gv-rendered-videos`; penghapusan Storage diverifikasi.
+- 8 sampel suara narasi dihapus dari bucket `gv-voice-samples`; penghapusan Storage diverifikasi.
+- Build GETARAN setelah penghapusan modul berhasil.
 
-- Tabel Produksi Kata memakai kebijakan RLS berbasis pemilik.
-- Bucket tujuan tetap privat.
-- Aset hasil migrasi dipertahankan pada jalur impor khusus dan hanya diberi akses baca untuk pemilik akun KUBANGKATA.
-- Penghapusan file hasil render diizinkan untuk pemilik KUBANGKATA; file pustaka hasil migrasi tidak diberi izin hapus melalui kebijakan khusus impor.
-- Data dan fitur GETARAN tidak dihapus atau diubah sebagai bagian dari migrasi ini.
-- Fitur produksi musik dan video musik GETARAN tetap berada di GETARAN.
+## Data GETARAN yang sengaja dipertahankan
 
-## Belum dilakukan
+- 16 proyek non-Produksi Kata dan 29 antrean render tetap ada.
+- 104 baris aset pustaka dan file sumbernya tetap ada karena pustaka musik, video latar, thumbnail, dan video dipakai bersama oleh fitur GETARAN lainnya. Sebanyak 33 aset masih direferensikan oleh proyek non-Kata; 5 di antaranya juga pernah dipakai proyek Produksi Kata.
+- Fitur Produksi Musik, Video 16:9, dan alur Shorts yang masih dipakai tetap dipertahankan.
+- Struktur tabel dan data profil artis GETARAN tidak dihapus.
 
-- Uji render MP4 end-to-end.
-- Verifikasi pemutaran dan unduhan MP4 hasil render.
-- Penghapusan menu Produksi Kata dari GETARAN. Langkah ini tetap ditahan sampai pengguna menyetujui setelah seluruh pemeriksaan akhir.
+## Batas verifikasi
+
+- Uji render MP4 end-to-end dan pemutaran/unduhan hasil render di KUBANGKATA belum dilakukan sesuai arahan pengguna.
+- Build GitHub berhasil; status deployment Cloudflare Pages belum dapat diverifikasi dari koneksi yang tersedia.

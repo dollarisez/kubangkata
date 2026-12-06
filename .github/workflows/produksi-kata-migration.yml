@@ -1,0 +1,43 @@
+name: Produksi Kata Migration
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Simulasi tanpa menulis data (jalankan true terlebih dahulu)"
+        required: true
+        type: choice
+        options:
+          - "true"
+          - "false"
+        default: "true"
+
+permissions:
+  contents: read
+
+jobs:
+  migrate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout migration branch
+        uses: actions/checkout@v4
+        with:
+          ref: migration/produksi-kata-getaran
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install migration dependency
+        run: npm install --no-save @supabase/supabase-js@2.120.0
+
+      - name: Run migration (dry-run by default)
+        env:
+          GETARAN_SUPABASE_URL: ${{ secrets.GETARAN_SUPABASE_URL }}
+          GETARAN_SUPABASE_SECRET_KEY: ${{ secrets.GETARAN_SUPABASE_SECRET_KEY }}
+          KUBANGKATA_SUPABASE_URL: ${{ secrets.KUBANGKATA_SUPABASE_URL }}
+          KUBANGKATA_SUPABASE_SECRET_KEY: ${{ secrets.KUBANGKATA_SUPABASE_SECRET_KEY }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: node scripts/migrate-produksi-kata.mjs

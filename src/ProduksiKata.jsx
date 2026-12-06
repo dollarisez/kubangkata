@@ -301,6 +301,19 @@ export default function ProduksiKata({ session, supabase }) {
     return () => { active = false; window.clearInterval(timer); };
   }, [activeRenderId, userId]);
 
+  async function attachThumbnail(project, file) {
+    if (!file) return;
+    setBusy('thumbnail-' + project.id); setError(''); setNotice('');
+    try {
+      const asset = await uploadAsset('thumbnail', file);
+      const { error: updateError } = await supabase.from('produksi_kata_projects').update({ thumbnail_asset_id: asset.id }).eq('id', project.id).eq('user_id', userId);
+      if (updateError) throw updateError;
+      setProjects(current => current.map(x => x.id === project.id ? { ...x, thumbnail_asset_id: asset.id } : x));
+      setNotice('Thumbnail berhasil diunggah dan dipasang.');
+    } catch (e) { setError('Gagal memasang thumbnail: ' + e.message); }
+    finally { setBusy(''); }
+  }
+
   async function deleteProject(project) {
     if (!window.confirm('Hapus proyek ini? File hasil render yang terkait juga akan dihapus.')) return;
     setBusy(project.id); setError('');
@@ -379,7 +392,7 @@ export default function ProduksiKata({ session, supabase }) {
         <div className="pk-panel pk-history"><div className="pk-history-head"><div><div className="eyebrow">DAFTAR MATERI</div><h2>Antrean berkas</h2></div><span>{draftRows.length} berkas tersimpan</span></div>
           {draftRows.length === 0 ? <div className="music-empty">Belum ada berkas di playlist ini. Isi formulir di atas untuk menambahkan materi.</div> : <div className="pk-project-list">{draftRows.map((project,index) => <article className="pk-project-row" key={project.id}>
             <div className="pk-project-icon">{String(index+1).padStart(2,'0')}</div><div className="pk-project-copy"><strong>{project.title || 'Tanpa judul'}</strong><span>{project.aspect_ratio || '9:16'} · {formatDate(project.created_at)}</span><small>{project.quote_text}</small><small>Video: {projectAssets.background.find(x => x.id === project.background_asset_id)?.name || 'Tanpa video'} · Musik: {projectAssets.music.find(x => x.id === project.music_asset_id)?.name || 'Tanpa musik'}</small></div>
-            <div className="pk-project-actions"><button type="button" onClick={() => editDraft(project)}>Edit</button><button type="button" className="danger" disabled={draftBusy === project.id} onClick={() => deleteProject(project)}>Hapus</button><button type="button" disabled={Boolean(activeRenderId) || draftBusy !== '' || renderStates[project.id] === 'Selesai'} onClick={() => createDraftVideo(project)}>{renderStates[project.id] === 'Selesai' ? '✓ Selesai' : activeRenderId === project.id ? 'Memproses…' : '▶ Buat'}</button></div>
+            <div className="pk-project-actions"><button type="button" onClick={() => editDraft(project)}>Edit</button><label className="pk-upload-action">Thumbnail<input type="file" accept="image/png,image/jpeg,image/webp" onChange={e => { const file=e.target.files?.[0]; e.target.value=''; attachThumbnail(project,file); }} /></label><button type="button" className="danger" disabled={draftBusy === project.id} onClick={() => deleteProject(project)}>Hapus</button><button type="button" disabled={Boolean(activeRenderId) || draftBusy !== '' || renderStates[project.id] === 'Selesai'} onClick={() => createDraftVideo(project)}>{renderStates[project.id] === 'Selesai' ? '✓ Selesai' : activeRenderId === project.id ? 'Memproses…' : '▶ Buat'}</button></div>
           </article>)}<div className="pk-empty-row">＋ Baris kosong — isi materi baru pada formulir di atas</div></div>}
         </div>
       </div>}
@@ -389,7 +402,7 @@ export default function ProduksiKata({ session, supabase }) {
         {loading ? <div className="music-empty">Memuat proyek…</div> : filteredProjects.length === 0 ? <div className="music-empty">Belum ada proyek pada kategori ini.</div> : <div className="pk-project-list">{filteredProjects.map(project => <article className="pk-project-row" key={project.id}>
           <div className="pk-project-icon">♫</div><div className="pk-project-copy"><strong>{project.title || project.quote_text || 'Tanpa judul'}</strong><span>{project.category || 'Tanpa playlist'} · {project.aspect_ratio || '9:16'} · {formatDate(project.created_at)}</span><small>{project.quote_text || 'Proyek Shorts / berkas lama'}</small>{project.render_error && <small className="pk-error-text">{project.render_error}</small>}</div>
           <span className={'pk-status ' + (project.status === 'completed' ? 'done' : '')}>{String(project.status || 'draft').toUpperCase()}</span>
-          <div className="pk-project-actions">{project.output_path && project.output_bucket && <button type="button" onClick={async () => { const { data, error: e } = await supabase.storage.from(project.output_bucket).createSignedUrl(project.output_path, 3600); if (e) setError(e.message); else window.open(data.signedUrl, '_blank', 'noopener'); }}>Tonton / Unduh</button>}<button type="button" onClick={() => setSelectedProject(project)}>Detail</button><button type="button" className="danger" disabled={busy === project.id} onClick={() => deleteProject(project)}>Hapus</button></div>
+          <div className="pk-project-actions">{project.output_path && project.output_bucket && <button type="button" onClick={async () => { const { data, error: e } = await supabase.storage.from(project.output_bucket).createSignedUrl(project.output_path, 3600); if (e) setError(e.message); else window.open(data.signedUrl, '_blank', 'noopener'); }}>Tonton / Unduh</button>}<label className="pk-upload-action">Upload Thumbnail<input type="file" accept="image/png,image/jpeg,image/webp" onChange={e => { const file=e.target.files?.[0]; e.target.value=''; attachThumbnail(project,file); }} /></label><button type="button" onClick={() => setSelectedProject(project)}>Detail</button><button type="button" className="danger" disabled={busy === project.id} onClick={() => deleteProject(project)}>Hapus</button></div>
         </article>)}</div>}
       </div>
       {selectedProject && <div className="pk-modal-backdrop" onClick={() => setSelectedProject(null)}><div className="pk-modal" onClick={e => e.stopPropagation()}><button className="pk-modal-close" onClick={() => setSelectedProject(null)}>×</button><h2>{selectedProject.title || 'Detail Proyek'}</h2><p>{selectedProject.quote_text}</p><dl><dt>Status</dt><dd>{selectedProject.status}</dd><dt>Playlist</dt><dd>{selectedProject.category || '—'}</dd><dt>Rasio</dt><dd>{selectedProject.aspect_ratio || '—'}</dd><dt>Suara</dt><dd>{selectedProject.project_settings?.narration_voice || '—'}</dd><dt>Dibuat</dt><dd>{formatDate(selectedProject.created_at)}</dd></dl></div></div>}

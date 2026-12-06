@@ -40,3 +40,36 @@
   outline:2px solid #c5b8ff;
   outline-offset:3px;
 }
+
+
+/* Samakan tombol Muat ulang pada panel Riwayat di tab Buat Narasi. */
+.produksi-kata-page .pk-history-head > button.history-refresh-button{
+  appearance:none;
+  -webkit-appearance:none;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  min-height:36px;
+  padding:9px 13px;
+  border:1px solid #6254a5;
+  border-radius:8px;
+  background:#201b3b;
+  color:#d5ccff;
+  font:600 10px/1.2 inherit;
+  cursor:pointer;
+  box-shadow:none;
+}
+.produksi-kata-page .pk-history-head > button.history-refresh-button::before,
+.produksi-kata-page .pk-history-head > button.history-refresh-button::after{
+  content:none!important;
+  display:none!important;
+}
+.produksi-kata-page .pk-history-head > button.history-refresh-button:hover{
+  background:#30275a;
+  border-color:#9b87ff;
+  color:#fff;
+}
+.produksi-kata-page .pk-history-head > button.history-refresh-button:focus-visible{
+  outline:2px solid #c5b8ff;
+  outline-offset:3px;
+}

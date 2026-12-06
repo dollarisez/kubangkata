@@ -40,6 +40,10 @@ def mapped_api(method, path, **kwargs):
             path = path.replace(old, new, 1)
             break
     for old, new in BUCKET_MAP.items():
+        list_marker = "/storage/v1/object/list/" + old
+        if path.startswith(list_marker):
+            path = path.replace(list_marker, "/storage/v1/object/list/" + new, 1)
+            break
         marker = "/storage/v1/object/" + old
         if path.startswith(marker):
             path = path.replace(marker, "/storage/v1/object/" + new, 1)

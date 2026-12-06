@@ -61,7 +61,10 @@ export default function ProduksiKata({ session, supabase }) {
     const [projectResult, assetResult, voiceResult] = await Promise.all([
       supabase.from('produksi_kata_projects').select('*').eq('user_id', userId).order('created_at', { ascending: false }).limit(1000),
       supabase.from('produksi_kata_assets').select('*').eq('user_id', userId).order('created_at', { ascending: false }).limit(1000),
-      supabase.storage.from('produksi-kata-voice-samples').list(userId, { limit: 100, sortBy: { column: 'created_at', order: 'desc' } })
+      Promise.all([
+        supabase.storage.from('produksi-kata-voice-samples').list(userId, { limit: 100, sortBy: { column: 'created_at', order: 'desc' } }),
+        supabase.storage.from('produksi-kata-voice-samples').list('getaran-import/b48efd1a-7c41-4bb1-b921-77adf73b3b77/b48efd1a-7c41-4bb1-b921-77adf73b3b77', { limit: 100, sortBy: { column: 'created_at', order: 'desc' } })
+      ])
     ]);
     if (projectResult.error) setError('Gagal memuat proyek: ' + projectResult.error.message);
     else setProjects(projectResult.data || []);
@@ -75,13 +78,16 @@ export default function ProduksiKata({ session, supabase }) {
         video: rows.filter(x => x.asset_type === 'video')
       });
     }
-    if (!voiceResult.error) {
-      const files = (voiceResult.data || []).filter(x => x?.name && /\\.(mp3|wav)$/i.test(x.name));
+    if (!voiceResult[0]?.error && !voiceResult[1]?.error) {
+      const files = [
+        ...(voiceResult[0]?.data || []).map(x => ({ ...x, folder: userId })),
+        ...(voiceResult[1]?.data || []).map(x => ({ ...x, folder: 'getaran-import/b48efd1a-7c41-4bb1-b921-77adf73b3b77/b48efd1a-7c41-4bb1-b921-77adf73b3b77' }))
+      ].filter(x => x?.name && /\\.(mp3|wav)$/i.test(x.name));
       const male = files.find(x => /(^male-|\\-pa2\\.(mp3|wav)$)/i.test(x.name));
       const female = files.find(x => !/(^male-|\\-pa2\\.(mp3|wav)$)/i.test(x.name));
       const resolve = async file => {
         if (!file) return null;
-        const path = userId + '/' + file.name;
+        const path = file.folder + '/' + file.name;
         const { data } = await supabase.storage.from('produksi-kata-voice-samples').createSignedUrl(path, 3600);
         return data?.signedUrl ? { name: file.name, path, url: data.signedUrl } : { name: file.name, path, url: '' };
       };

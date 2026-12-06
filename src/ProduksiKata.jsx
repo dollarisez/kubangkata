@@ -35,7 +35,7 @@ const formatDate = value => value ? new Date(value).toLocaleString('id-ID') : 'â
 function parseBerkasCsv(text) {
   const rows = [];
   let row = [], cell = '', quoted = false;
-  const source = String(text || '').replace(/^\\uFEFF/, '');
+  const source = String(text || '').replace(/^\uFEFF/, '');
   for (let i = 0; i < source.length; i++) {
     const ch = source[i];
     if (quoted) {
@@ -44,15 +44,15 @@ function parseBerkasCsv(text) {
       else cell += ch;
     } else if (ch === '"' && cell.length === 0) quoted = true;
     else if (ch === ',') { row.push(cell); cell = ''; }
-    else if (ch === '\\n' || ch === '\\r') {
-      if (ch === '\\r' && source[i + 1] === '\\n') i++;
+    else if (ch === '\n' || ch === '\r') {
+      if (ch === '\r' && source[i + 1] === '\n') i++;
       row.push(cell); rows.push(row); row = []; cell = '';
     } else cell += ch;
   }
   row.push(cell);
   if (row.some(value => value.trim())) rows.push(row);
   if (rows.length < 2) throw new Error('CSV belum berisi baris data.');
-  const headers = rows[0].map(value => value.trim().toLocaleLowerCase('id-ID').replace(/\\s+/g, ' '));
+  const headers = rows[0].map(value => value.trim().toLocaleLowerCase('id-ID').replace(/\s+/g, ' '));
   const titleIndex = headers.findIndex(value => ['judul', 'title'].includes(value));
   const quoteIndex = headers.findIndex(value => ['kata bijak', 'kata_bijak', 'quote', 'quote_text'].includes(value));
   if (quoteIndex < 0) throw new Error('Kolom "Kata Bijak" tidak ditemukan. Gunakan header Judul,Kata Bijak.');
@@ -248,7 +248,7 @@ export default function ProduksiKata({ session, supabase }) {
   function exportDraftsCsv() {
     const quoteCell = value => '"' + String(value ?? '').replace(/"/g, '""') + '"';
     const rows = [['Judul', 'Kata Bijak'], ...draftRows.map(item => [item.title || '', item.quote_text || ''])];
-    const csv = '\\uFEFF' + rows.map(row => row.map(quoteCell).join(',')).join('\\r\\n');
+    const csv = '\uFEFF' + rows.map(row => row.map(quoteCell).join(',')).join('\r\n');
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
     const anchor = document.createElement('a');
     anchor.href = url; anchor.download = 'kubangkata-berkas-kata-bijak.csv';
@@ -260,7 +260,7 @@ export default function ProduksiKata({ session, supabase }) {
     const file = event.target.files?.[0]; event.target.value = '';
     if (!file) return;
     setError(''); setNotice(''); setImportRows([]); setImportFileName('');
-    if (!/\\.csv$/i.test(file.name) && file.type !== 'text/csv') { setError('Pilih file CSV.'); return; }
+    if (!/\.csv$/i.test(file.name) && file.type !== 'text/csv') { setError('Pilih file CSV.'); return; }
     if (file.size > 10 * 1024 * 1024) { setError('Ukuran CSV maksimal 10 MB.'); return; }
     try {
       const parsed = parseBerkasCsv(await file.text());

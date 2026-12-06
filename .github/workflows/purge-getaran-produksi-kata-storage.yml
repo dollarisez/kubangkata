@@ -1,0 +1,33 @@
+name: GETARAN Produksi Kata Storage Cleanup
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/purge-getaran-produksi-kata-storage.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  purge-rendered-outputs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout KUBANGKATA
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install Supabase client
+        run: npm install --no-save @supabase/supabase-js@2.120.0
+
+      - name: Remove only migrated Produksi Kata render outputs
+        env:
+          GETARAN_SUPABASE_URL: ${{ secrets.GETARAN_SUPABASE_URL }}
+          GETARAN_SUPABASE_SECRET_KEY: ${{ secrets.GETARAN_SUPABASE_SECRET_KEY }}
+          CONFIRM_PURGE: "false"
+        run: node scripts/purge-getaran-produksi-kata-storage.mjs

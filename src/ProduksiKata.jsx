@@ -89,6 +89,7 @@ export default function ProduksiKata({ session, supabase }) {
   const [error, setError] = useState('');
   const [filter, setFilter] = useState('semua');
   const [selectedProject, setSelectedProject] = useState(null);
+  const [editingProjectId, setEditingProjectId] = useState('');
   const [activePlaylist, setActivePlaylist] = useState(PLAYLISTS[0]);
   const [draftTitle, setDraftTitle] = useState('');
   const [draftQuote, setDraftQuote] = useState('');
@@ -214,13 +215,12 @@ export default function ProduksiKata({ session, supabase }) {
         editor_version: 1, canvas_ratio: ratio, workflow_type: 'kata_bijak', is_draft: false,
         narration_voice: voice, narration_style: narrationStyle, karaoke_mode: 'word'
       };
-      const projectId = crypto.randomUUID();
-      const { data: project, error: projectError } = await supabase.from('produksi_kata_projects').insert({
-        id: projectId, source_project_id: projectId, user_id: userId, source_user_id: userId, title: projectTitle, quote_text: quote.trim(),
-        category, aspect_ratio: ratio, status: 'queued', music_asset_id: musicId || null,
-        background_asset_id: backgroundId || null, project_settings: settings,
-        source_record: { migrated: false, workflow_type: 'kata_bijak' }
-      }).select('*').single();
+      const projectId = editingProjectId || crypto.randomUUID();
+      const projectResult = editingProjectId
+        ? await supabase.from('produksi_kata_projects').update({ title: projectTitle, quote_text: quote.trim(), category, aspect_ratio: ratio, status: 'queued', render_error: null, music_asset_id: musicId || null, background_asset_id: backgroundId || null, project_settings: settings, updated_at: new Date().toISOString() }).eq('id', editingProjectId).eq('user_id', userId).select('*').single()
+        : await supabase.from('produksi_kata_projects').insert({ id: projectId, source_project_id: projectId, user_id: userId, source_user_id: userId, title: projectTitle, quote_text: quote.trim(), category, aspect_ratio: ratio, status: 'queued', music_asset_id: musicId || null, background_asset_id: backgroundId || null, project_settings: settings, source_record: { migrated: false, workflow_type: 'kata_bijak' } }).select('*').single();
+      const project = projectResult.data;
+      const projectError = projectResult.error;
       if (projectError) throw projectError;
       const renderJobId = crypto.randomUUID();
       const { data: job, error: jobError } = await supabase.from('produksi_kata_render_jobs').insert({
@@ -240,8 +240,8 @@ export default function ProduksiKata({ session, supabase }) {
       if (dispatchData?.error) throw new Error(dispatchData.error);
       setActiveRenderId(project.id);
       setRenderStates(current => ({ ...current, [project.id]: 'Sedang dibuat' }));
-      setNotice('Proyek masuk antrean. Mesin render sedang dipanggil.');
-      setTitle(''); setQuote('');
+      setNotice(editingProjectId ? 'Perubahan tersimpan. Video sedang dirender ulang.' : 'Proyek masuk antrean. Mesin render sedang dipanggil.');
+      setTitle(''); setQuote(''); setEditingProjectId('');
       await loadData();
     } catch (e) { setError('Gagal memulai produksi: ' + (e.message || 'Kesalahan tidak diketahui.')); }
     finally { setBusy(''); }
@@ -337,6 +337,23 @@ export default function ProduksiKata({ session, supabase }) {
       setNotice(draftEditingId ? 'Berkas berhasil diperbarui.' : 'Berkas berhasil disimpan. Baris kosong berikutnya siap diisi.');
     } catch (e) { setError('Gagal menyimpan berkas: ' + e.message); }
     finally { setDraftBusy(''); }
+  }
+
+  function editHistoryProject(project) {
+    const settings = typeof project.project_settings === 'string' ? (() => { try { return JSON.parse(project.project_settings); } catch { return {}; } })() : (project.project_settings || {});
+    setEditingProjectId(project.id);
+    setTitle(project.title || ''); setQuote(project.quote_text || '');
+    setRatio(project.aspect_ratio || settings.canvas_ratio || '9:16');
+    setVoice(settings.narration_voice || 'laras-cloned');
+    setNarrationStyle(settings.narration_style || 'menasihati');
+    setBackgroundId(project.background_asset_id || ''); setMusicId(project.music_asset_id || '');
+    setTab('narasi'); setError(''); setNotice('Edit riwayat produksi. Simpan untuk merender ulang video dengan perubahan terbaru.');
+    document.getElementById('produksi-kata')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function cancelHistoryEdit() {
+    setEditingProjectId(''); setTitle(''); setQuote(''); setRatio('9:16'); setVoice('laras-cloned');
+    setNarrationStyle('menasihati'); setBackgroundId(''); setMusicId(''); setError(''); setNotice('Edit dibatalkan.');
   }
 
   function editDraft(project) {
@@ -453,7 +470,7 @@ export default function ProduksiKata({ session, supabase }) {
     {!userId ? <div className="music-empty"><strong>Masuk untuk membuka Produksi Kata.</strong><p>Gunakan akun KUBANGKATA untuk mengakses proyek yang sudah dimigrasikan.</p></div> : <>
       {tab === 'narasi' && <div className="pk-layout">
         <form className="pk-panel pk-form" onSubmit={submitProject}>
-          <div className="studio-section-title"><span>01 / TULISAN</span><strong>Siapkan kata bijak</strong></div>
+          <div className="studio-section-title"><span>01 / TULISAN</span><strong>{editingProjectId ? 'Edit riwayat produksi' : 'Siapkan kata bijak'}</strong></div>
           <label className="studio-label">Judul<input value={title} onChange={e => setTitle(e.target.value)} maxLength={160} placeholder="Opsional — judul otomatis jika kosong" /></label>
           <label className="studio-label">Isi kata bijak<textarea value={quote} onChange={e => setQuote(e.target.value)} rows={5} maxLength={10000} placeholder="Tuliskan kalimat yang akan dibacakan..." required /></label>
           <div className="studio-category-hint">Playlist otomatis: <strong>{classifyCategory(title + ' ' + quote)}</strong></div>
@@ -476,7 +493,8 @@ export default function ProduksiKata({ session, supabase }) {
           <label className="studio-label">Musik latar<select value={musicId} onChange={e => setMusicId(e.target.value)}><option value="">Tanpa musik latar</option>{projectAssets.music.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
           <label className="studio-label pk-upload-label">Upload musik latar<input type="file" accept="audio/*,.mp3,.wav,.m4a" onChange={async e => { const file=e.target.files?.[0]; e.target.value=''; if(!file)return; setBusy('asset'); setError(''); try { const item=await uploadAsset('music',file); setMusicId(item.id); setNotice('Musik latar ditambahkan.'); } catch(x) { setError(x.message); } finally { setBusy(''); } }} /></label>
           {error && <div className="music-message error">{error}</div>}{notice && <div className="music-message success">{notice}</div>}
-          <button className="studio-render-button" type="submit" disabled={busy !== ''}>{busy === 'render' ? 'Menyiapkan render…' : '▶ BUAT VIDEO KATA BIJAK'}</button>
+          <button className="studio-render-button" type="submit" disabled={busy !== ''}>{busy === 'render' ? 'Menyiapkan render…' : editingProjectId ? 'SIMPAN & RENDER ULANG' : '▶ BUAT VIDEO KATA BIJAK'}</button>
+          {editingProjectId && <button type="button" className="preview-button" onClick={cancelHistoryEdit}>Batal Edit</button>}
         </form>
         <aside className="pk-panel pk-summary"><div className="studio-section-title"><span>RINGKASAN PRODUKSI</span><strong>Pengaturan video</strong></div><div className="pk-summary-card"><span>RASIO</span><strong>{ratio}</strong></div><div className="pk-summary-card"><span>SUARA</span><strong>{voice === 'laras-cloned' ? 'Suara Kloning Saya' : voice}</strong></div><div className="pk-summary-card"><span>GAYA INTONASI</span><strong>{NARRATION_STYLES.find(([value]) => value === narrationStyle)?.[1] || 'Menasehati'}</strong></div><div className="pk-summary-card"><span>VIDEO LATAR</span><strong>{projectAssets.background.find(x => x.id === backgroundId)?.name || 'Hitam polos'}</strong></div><div className="pk-summary-card"><span>MUSIK LATAR</span><strong>{projectAssets.music.find(x => x.id === musicId)?.name || 'Tanpa musik'}</strong></div></aside>
       </div>}
@@ -515,7 +533,7 @@ export default function ProduksiKata({ session, supabase }) {
         {loading ? <div className="music-empty">Memuat proyek…</div> : filteredProjects.length === 0 ? <div className="music-empty">Belum ada proyek pada kategori ini.</div> : <div className="pk-project-list">{filteredProjects.map(project => <article className="pk-project-row" key={project.id}>
           <div className="pk-project-icon">♫</div><div className="pk-project-copy"><strong>{project.title || project.quote_text || 'Tanpa judul'}</strong><span>{project.category || 'Tanpa playlist'} · {project.aspect_ratio || '9:16'} · {formatDate(project.created_at)}</span><small>{project.quote_text || 'Proyek Shorts / berkas lama'}</small>{project.render_error && <small className="pk-error-text">{project.render_error}</small>}</div>
           <span className={'pk-status ' + (project.status === 'completed' ? 'done' : '')}>{String(project.status || 'draft').toUpperCase()}</span>
-          <div className="pk-project-actions">{project.output_path && project.output_bucket && <button type="button" onClick={async () => { const { data, error: e } = await supabase.storage.from(project.output_bucket).createSignedUrl(project.output_path, 3600); if (e) setError(e.message); else window.open(data.signedUrl, '_blank', 'noopener'); }}>Tonton / Unduh</button>}<label className="pk-upload-action">Upload Thumbnail<input type="file" accept="image/png,image/jpeg,image/webp" onChange={e => { const file=e.target.files?.[0]; e.target.value=''; attachThumbnail(project,file); }} /></label><button type="button" onClick={() => setSelectedProject(project)}>Detail</button><button type="button" className="danger" disabled={busy === project.id} onClick={() => deleteProject(project)}>Hapus</button></div>
+          <div className="pk-project-actions"><button type="button" disabled={Boolean(activeRenderId) || busy !== ''} onClick={() => editHistoryProject(project)}>Edit</button>{project.output_path && project.output_bucket && <button type="button" onClick={async () => { const { data, error: e } = await supabase.storage.from(project.output_bucket).createSignedUrl(project.output_path, 3600); if (e) setError(e.message); else window.open(data.signedUrl, '_blank', 'noopener'); }}>Tonton / Unduh</button>}<label className="pk-upload-action">Upload Thumbnail<input type="file" accept="image/png,image/jpeg,image/webp" onChange={e => { const file=e.target.files?.[0]; e.target.value=''; attachThumbnail(project,file); }} /></label><button type="button" onClick={() => setSelectedProject(project)}>Detail</button><button type="button" className="danger" disabled={busy === project.id} onClick={() => deleteProject(project)}>Hapus</button></div>
         </article>)}</div>}
       </div>
       {selectedProject && <div className="pk-modal-backdrop" onClick={() => setSelectedProject(null)}><div className="pk-modal" onClick={e => e.stopPropagation()}><button className="pk-modal-close" onClick={() => setSelectedProject(null)}>×</button><h2>{selectedProject.title || 'Detail Proyek'}</h2><p>{selectedProject.quote_text}</p><dl><dt>Status</dt><dd>{selectedProject.status}</dd><dt>Playlist</dt><dd>{selectedProject.category || '—'}</dd><dt>Rasio</dt><dd>{selectedProject.aspect_ratio || '—'}</dd><dt>Suara</dt><dd>{selectedProject.project_settings?.narration_voice || '—'}</dd><dt>Dibuat</dt><dd>{formatDate(selectedProject.created_at)}</dd></dl></div></div>}

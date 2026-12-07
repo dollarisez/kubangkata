@@ -53,7 +53,7 @@ def apply_narration_style(text, style):
         value = re.sub(r"\s+(karena|maka|sehingga)\s+", r", \1 ", value, flags=re.IGNORECASE)
     if value[-1] not in ".!?…":
         value += "!" if style in ("tegas", "inspiratif") else "."
-    return value
+    return re.sub(r"\s+", " ", value).strip()
 
 
 def generate_quote_only_speech(title, quote, destination, voice="id-ID-GadisNeural"):

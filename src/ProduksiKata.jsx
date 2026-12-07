@@ -63,7 +63,7 @@ function parseBerkasCsv(text) {
   }));
 }
 
-const NARRATION_STYLES = [['menasihati','Menasehati'],['bercerita','Bercerita'],['sedih','Sedih'],['romantis','Romantis'],['tegas','Tegas'],['penuh_kasih','Penuh kasih sayang'],['inspiratif','Semangat dan inspiratif'],['natural','Natural (percakapan sehari-hari)']];
+const NARRATION_STYLES = [['menasihati','Menasehati'],['bercerita','Bercerita'],['sedih','Sedih'],['romantis','Romantis'],['tegas','Tegas'],['penuh_kasih','Penuh kasih sayang'],['inspiratif','Semangat dan inspiratif'],['natural','Natural (percakapan sehari-hari)'],['promosi_jualan','Promosi jualan online']];
 
 const formatBytes = value => {
   const bytes = Number(value || 0);

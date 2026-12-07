@@ -23,9 +23,9 @@ ACTIVE_NARRATION_STYLE = "menasihati"
 
 def remove_render_markers(text):
     """Remove internal opening/closing markers from rendered speech and subtitles."""
-    value = re.sub(r"(?i)\\b(?:hantang|hanting)\\b", " ", str(text or ""))
-    value = re.sub(r"\\s+", " ", value).strip()
-    value = re.sub(r"^[,;:—–-]+\\s*|\\s*[,;:—–-]+$", "", value)
+    value = re.sub(r"(?i)\b(?:hantang|hanting)\b", " ", str(text or ""))
+    value = re.sub(r"\s+", " ", value).strip()
+    value = re.sub(r"^[,;:—–-]+\s*|\s*[,;:—–-]+$", "", value)
     return value
 
 

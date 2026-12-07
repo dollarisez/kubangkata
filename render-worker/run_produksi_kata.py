@@ -40,7 +40,7 @@ def apply_narration_style(text, style):
         return value
     style = style if style in {
         "menasihati", "bercerita", "sedih", "romantis", "tegas",
-        "penuh_kasih", "inspiratif", "natural"
+        "penuh_kasih", "inspiratif", "natural", "promosi_jualan"
     } else "menasihati"
 
     if style in ("menasihati", "penuh_kasih"):
@@ -59,8 +59,13 @@ def apply_narration_style(text, style):
         value = re.sub(r",\s*", ", ", value)
     elif style == "inspiratif":
         value = re.sub(r"\s+(karena|maka|sehingga)\s+", r", \1 ", value, flags=re.IGNORECASE)
+    elif style == "promosi_jualan":
+        # Brisk, upbeat sales delivery: short persuasive pauses and an energetic close.
+        value = re.sub(r"\s+(dan|karena|jadi|sekarang|yuk|ayo|langsung|bahkan)\s+", r", \1 ", value, flags=re.IGNORECASE)
+        value = re.sub(r",\s*", ", ", value)
+        value = re.sub(r"\s+", " ", value).strip()
     if value[-1] not in ".!?…":
-        value += "!" if style in ("tegas", "inspiratif") else "."
+        value += "!" if style in ("tegas", "inspiratif", "promosi_jualan") else "."
     return re.sub(r"\s+", " ", value).strip()
 
 

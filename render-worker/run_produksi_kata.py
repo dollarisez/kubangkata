@@ -27,7 +27,7 @@ def apply_narration_style(text, style):
     Laras 0.2.1 accepts text, voice and takes (not emotion/SSML controls), so
     these are safe spoken-text prosody cues; the original on-screen quote stays unchanged.
     """
-    value = re.sub(r"\\s+", " ", str(text or "")).strip()
+    value = re.sub(r"\s+", " ", str(text or "")).strip()
     if not value:
         return value
     style = style if style in {
@@ -36,20 +36,20 @@ def apply_narration_style(text, style):
     } else "menasihati"
 
     if style in ("menasihati", "penuh_kasih"):
-        value = re.sub(r"^(Nak|Anakku|Nak,|Anakku,)[,;:]?\\s*", r"\\1... ", value, flags=re.IGNORECASE)
-        value = re.sub(r"\\s+(dan|tetapi|namun|karena|agar|supaya)\\s+", r", \\1 ", value, flags=re.IGNORECASE)
-        value = re.sub(r"\\s+(perlakukan|ingatlah|jangan|ketahuilah)\\s+", r", \\1 ", value, flags=re.IGNORECASE)
+        value = re.sub(r"^(Nak|Anakku|Nak,|Anakku,)[,;:]?\s*", r"\1... ", value, flags=re.IGNORECASE)
+        value = re.sub(r"\s+(dan|tetapi|namun|karena|agar|supaya)\s+", r", \1 ", value, flags=re.IGNORECASE)
+        value = re.sub(r"\s+(perlakukan|ingatlah|jangan|ketahuilah)\s+", r", \1 ", value, flags=re.IGNORECASE)
     elif style == "bercerita":
-        value = re.sub(r"\\s+(lalu|kemudian|suatu hari|akhirnya)\\s+", r", \\1 ", value, flags=re.IGNORECASE)
+        value = re.sub(r"\s+(lalu|kemudian|suatu hari|akhirnya)\s+", r", \1 ", value, flags=re.IGNORECASE)
     elif style == "sedih":
-        value = re.sub(r",\\s*", "... ", value)
-        value = re.sub(r"\\s+(tetapi|namun|meski)\\s+", r"... \\1 ", value, flags=re.IGNORECASE)
+        value = re.sub(r",\s*", "... ", value)
+        value = re.sub(r"\s+(tetapi|namun|meski)\s+", r"... \1 ", value, flags=re.IGNORECASE)
     elif style == "romantis":
-        value = re.sub(r"\\s+(dan|karena|saat|ketika)\\s+", r", \\1 ", value, flags=re.IGNORECASE)
+        value = re.sub(r"\s+(dan|karena|saat|ketika)\s+", r", \1 ", value, flags=re.IGNORECASE)
     elif style == "tegas":
-        value = re.sub(r",\\s*", ", ", value)
+        value = re.sub(r",\s*", ", ", value)
     elif style == "inspiratif":
-        value = re.sub(r"\\s+(karena|maka|sehingga)\\s+", r", \\1 ", value, flags=re.IGNORECASE)
+        value = re.sub(r"\s+(karena|maka|sehingga)\s+", r", \1 ", value, flags=re.IGNORECASE)
     if value[-1] not in ".!?…":
         value += "!" if style in ("tegas", "inspiratif") else "."
     return value

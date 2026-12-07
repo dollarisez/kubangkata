@@ -1,5 +1,6 @@
 """Run one migrated Produksi Kata render job using the proven GETARAN renderer."""
 import os
+import re
 import sys
 import time
 import traceback
@@ -16,15 +17,75 @@ import worker as engine  # noqa: E402
 # renderer prepends the title to the quote, so pass the quote as its
 # narration text and leave the title out of the generated subtitles.
 _original_generate_kata_bijak_speech = engine.generate_kata_bijak_speech
+_original_process_job = engine.process_job
+ACTIVE_NARRATION_STYLE = "menasihati"
+
+
+def apply_narration_style(text, style):
+    """Use natural Indonesian punctuation to cue pauses for the selected delivery style.
+
+    Laras 0.2.1 accepts text, voice and takes (not emotion/SSML controls), so
+    these are safe spoken-text prosody cues; the original on-screen quote stays unchanged.
+    """
+    value = re.sub(r"\\s+", " ", str(text or "")).strip()
+    if not value:
+        return value
+    style = style if style in {
+        "menasihati", "bercerita", "sedih", "romantis", "tegas",
+        "penuh_kasih", "inspiratif", "natural"
+    } else "menasihati"
+
+    if style in ("menasihati", "penuh_kasih"):
+        value = re.sub(r"^(Nak|Anakku|Nak,|Anakku,)[,;:]?\\s*", r"\\1... ", value, flags=re.IGNORECASE)
+        value = re.sub(r"\\s+(dan|tetapi|namun|karena|agar|supaya)\\s+", r", \\1 ", value, flags=re.IGNORECASE)
+        value = re.sub(r"\\s+(perlakukan|ingatlah|jangan|ketahuilah)\\s+", r", \\1 ", value, flags=re.IGNORECASE)
+    elif style == "bercerita":
+        value = re.sub(r"\\s+(lalu|kemudian|suatu hari|akhirnya)\\s+", r", \\1 ", value, flags=re.IGNORECASE)
+    elif style == "sedih":
+        value = re.sub(r",\\s*", "... ", value)
+        value = re.sub(r"\\s+(tetapi|namun|meski)\\s+", r"... \\1 ", value, flags=re.IGNORECASE)
+    elif style == "romantis":
+        value = re.sub(r"\\s+(dan|karena|saat|ketika)\\s+", r", \\1 ", value, flags=re.IGNORECASE)
+    elif style == "tegas":
+        value = re.sub(r",\\s*", ", ", value)
+    elif style == "inspiratif":
+        value = re.sub(r"\\s+(karena|maka|sehingga)\\s+", r", \\1 ", value, flags=re.IGNORECASE)
+    if value[-1] not in ".!?…":
+        value += "!" if style in ("tegas", "inspiratif") else "."
+    return value
 
 
 def generate_quote_only_speech(title, quote, destination, voice="id-ID-GadisNeural"):
+    styled_quote = apply_narration_style(quote, ACTIVE_NARRATION_STYLE)
+    print(f"[TTS] Gaya intonasi: {ACTIVE_NARRATION_STYLE}", flush=True)
     return _original_generate_kata_bijak_speech(
-        (quote or "").strip(), "", destination, voice=voice
+        styled_quote, "", destination, voice=voice
     )
 
 
+def process_kubangkata_job(job):
+    global ACTIVE_NARRATION_STYLE
+    rows = engine.api(
+        "GET",
+        "/rest/v1/produksi_kata_projects",
+        params={"id": "eq." + str(job["project_id"]), "select": "project_settings", "limit": 1},
+    )
+    settings = (rows[0].get("project_settings") or {}) if rows else {}
+    if isinstance(settings, str):
+        try:
+            import json
+            settings = json.loads(settings)
+        except (TypeError, ValueError):
+            settings = {}
+    ACTIVE_NARRATION_STYLE = settings.get("narration_style") or "menasihati"
+    try:
+        return _original_process_job(job)
+    finally:
+        ACTIVE_NARRATION_STYLE = "menasihati"
+
+
 engine.generate_kata_bijak_speech = generate_quote_only_speech
+engine.process_job = process_kubangkata_job
 
 SOURCE_USER_FOLDER = "getaran-import/b48efd1a-7c41-4bb1-b921-77adf73b3b77/b48efd1a-7c41-4bb1-b921-77adf73b3b77"
 BUCKET_MAP = {

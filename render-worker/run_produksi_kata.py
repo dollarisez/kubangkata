@@ -70,8 +70,8 @@ def apply_narration_style(text, style):
         )
         # Give common sales/CTA openings a clear lead-in pause without changing words.
         value = re.sub(
-            r"\b(yuk|ayo|sekarang|bayangkan|coba|rasakan|nikmati|dapatkan|pesan|miliki|jangan lewatkan)\b",
-            lambda match: (", " if match.start() > 0 and value[match.start() - 1] not in ",.!?;:" else "") + match.group(0),
+            r"\s+\b(yuk|ayo|sekarang|bayangkan|coba|rasakan|nikmati|dapatkan|pesan|miliki|jangan lewatkan)\b",
+            lambda match: ", " + match.group(1),
             value,
             flags=re.IGNORECASE,
         )

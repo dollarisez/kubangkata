@@ -60,10 +60,28 @@ def apply_narration_style(text, style):
     elif style == "inspiratif":
         value = re.sub(r"\s+(karena|maka|sehingga)\s+", r", \1 ", value, flags=re.IGNORECASE)
     elif style == "promosi_jualan":
-        # Brisk, upbeat sales delivery: short persuasive pauses and an energetic close.
-        value = re.sub(r"\s+(dan|karena|jadi|sekarang|yuk|ayo|langsung|bahkan)\s+", r", \1 ", value, flags=re.IGNORECASE)
-        value = re.sub(r",\s*", ", ", value)
+        # Keep the cloned voice, but shape the spoken text for a more persuasive,
+        # upbeat delivery using natural phrase breaks and emphasis punctuation.
+        value = re.sub(
+            r"\s+(dan|karena|jadi|sehingga|bahkan|tetapi|namun)\s+",
+            lambda match: ", " + match.group(1).lower() + " ",
+            value,
+            flags=re.IGNORECASE,
+        )
+        # Give common sales/CTA openings a clear lead-in pause without changing words.
+        value = re.sub(
+            r"\b(yuk|ayo|sekarang|bayangkan|coba|rasakan|nikmati|dapatkan|pesan|miliki|jangan lewatkan)\b",
+            lambda match: (", " if match.start() > 0 and value[match.start() - 1] not in ",.!?;:" else "") + match.group(0),
+            value,
+            flags=re.IGNORECASE,
+        )
+        # Use a slightly stronger cadence at persuasive transitions and calls to action.
+        value = re.sub(r",\s*(yuk|ayo|sekarang|langsung)\b", r"... \1", value, flags=re.IGNORECASE)
         value = re.sub(r"\s+", " ", value).strip()
+        value = re.sub(r",\s*,+", ", ", value)
+        value = re.sub(r"([.!?…])\s*([,;:])", r"\1", value)
+        if value and value[-1] not in ".!?…":
+            value += "!"
     if value[-1] not in ".!?…":
         value += "!" if style in ("tegas", "inspiratif", "promosi_jualan") else "."
     return re.sub(r"\s+", " ", value).strip()

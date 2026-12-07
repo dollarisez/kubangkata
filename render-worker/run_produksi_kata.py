@@ -21,6 +21,14 @@ _original_process_job = engine.process_job
 ACTIVE_NARRATION_STYLE = "menasihati"
 
 
+def remove_render_markers(text):
+    """Remove internal opening/closing markers from rendered speech and subtitles."""
+    value = re.sub(r"(?i)\\b(?:hantang|hanting)\\b", " ", str(text or ""))
+    value = re.sub(r"\\s+", " ", value).strip()
+    value = re.sub(r"^[,;:—–-]+\\s*|\\s*[,;:—–-]+$", "", value)
+    return value
+
+
 def apply_narration_style(text, style):
     """Use natural Indonesian punctuation to cue pauses for the selected delivery style.
 
@@ -57,7 +65,7 @@ def apply_narration_style(text, style):
 
 
 def generate_quote_only_speech(title, quote, destination, voice="id-ID-GadisNeural"):
-    styled_quote = apply_narration_style(quote, ACTIVE_NARRATION_STYLE)
+    styled_quote = apply_narration_style(remove_render_markers(quote), ACTIVE_NARRATION_STYLE)
     print(f"[TTS] Gaya intonasi: {ACTIVE_NARRATION_STYLE}", flush=True)
     return _original_generate_kata_bijak_speech(
         styled_quote, "", destination, voice=voice
@@ -128,7 +136,13 @@ def mapped_api(method, path, **kwargs):
         values = kwargs.get("json")
         if isinstance(values, dict) and values.get("output_bucket") == "gv-rendered-videos":
             values["output_bucket"] = "produksi-kata-rendered"
-    return _original_api(method, path, **kwargs)
+    result = _original_api(method, path, **kwargs)
+    # Clean only the in-memory render payload; saved source text is untouched.
+    if method.upper() == "GET" and path.startswith("/rest/v1/produksi_kata_projects"):
+        for project in result or []:
+            if isinstance(project, dict) and "quote_text" in project:
+                project["quote_text"] = remove_render_markers(project.get("quote_text"))
+    return result
 
 
 engine.api = mapped_api

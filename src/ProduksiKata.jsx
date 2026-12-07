@@ -63,6 +63,8 @@ function parseBerkasCsv(text) {
   }));
 }
 
+const NARRATION_STYLES = [['menasihati','Menasehati'],['bercerita','Bercerita'],['sedih','Sedih'],['romantis','Romantis'],['tegas','Tegas'],['penuh_kasih','Penuh kasih sayang'],['inspiratif','Semangat dan inspiratif'],['natural','Natural (percakapan sehari-hari)']];
+
 const formatBytes = value => {
   const bytes = Number(value || 0);
   return bytes >= 1024 * 1024 ? (bytes / 1024 / 1024).toFixed(1) + ' MB' : Math.max(1, Math.round(bytes / 1024)) + ' KB';
@@ -78,6 +80,7 @@ export default function ProduksiKata({ session, supabase }) {
   const [quote, setQuote] = useState('');
   const [ratio, setRatio] = useState('9:16');
   const [voice, setVoice] = useState('laras-cloned');
+  const [narrationStyle, setNarrationStyle] = useState('menasihati');
   const [backgroundId, setBackgroundId] = useState('');
   const [musicId, setMusicId] = useState('');
   const [loading, setLoading] = useState(true);
@@ -91,6 +94,7 @@ export default function ProduksiKata({ session, supabase }) {
   const [draftQuote, setDraftQuote] = useState('');
   const [draftRatio, setDraftRatio] = useState('9:16');
   const [draftVoice, setDraftVoice] = useState('id-ID-GadisNeural');
+  const [draftNarrationStyle, setDraftNarrationStyle] = useState('menasihati');
   const [draftBackgroundId, setDraftBackgroundId] = useState('');
   const [draftMusicId, setDraftMusicId] = useState('');
   const [draftEditingId, setDraftEditingId] = useState('');
@@ -208,7 +212,7 @@ export default function ProduksiKata({ session, supabase }) {
       const category = classifyCategory(projectTitle + ' ' + quote);
       const settings = {
         editor_version: 1, canvas_ratio: ratio, workflow_type: 'kata_bijak', is_draft: false,
-        narration_voice: voice, narration_style: 'calm_authoritative', karaoke_mode: 'word'
+        narration_voice: voice, narration_style: narrationStyle, karaoke_mode: 'word'
       };
       const projectId = crypto.randomUUID();
       const { data: project, error: projectError } = await supabase.from('produksi_kata_projects').insert({
@@ -289,7 +293,7 @@ export default function ProduksiKata({ session, supabase }) {
         return {
         id: projectId, source_project_id: projectId, user_id: userId, source_user_id: userId, title: row.title, quote_text: row.quote,
         category: activePlaylist, aspect_ratio: '9:16', status: 'queued',
-        project_settings: { editor_version: 1, canvas_ratio: '9:16', workflow_type: 'kata_bijak', is_draft: true, narration_voice: draftVoice, narration_style: 'calm_authoritative', karaoke_mode: 'word' },
+        project_settings: { editor_version: 1, canvas_ratio: '9:16', workflow_type: 'kata_bijak', is_draft: true, narration_voice: draftVoice, narration_style: draftNarrationStyle, karaoke_mode: 'word' },
         source_record: { migrated: false, imported_from_csv: importFileName, source_line: row.line }
       }; });
       const { data, error: insertError } = await supabase.from('produksi_kata_projects').insert(values).select('*');
@@ -319,7 +323,7 @@ export default function ProduksiKata({ session, supabase }) {
         project_settings: {
           editor_version: 1, canvas_ratio: draftRatio, workflow_type: 'kata_bijak',
           is_draft: true, narration_voice: draftVoice,
-          narration_style: 'calm_authoritative', karaoke_mode: 'word'
+          narration_style: draftNarrationStyle, karaoke_mode: 'word'
         },
         status: 'queued'
       };
@@ -328,7 +332,7 @@ export default function ProduksiKata({ session, supabase }) {
         : await (() => { const projectId = crypto.randomUUID(); return supabase.from('produksi_kata_projects').insert({ ...values, id: projectId, source_project_id: projectId, user_id: userId, source_user_id: userId, source_record: { migrated: false, workflow_type: 'kata_bijak', is_draft: true } }).select('*').single(); })();
       if (result.error) throw result.error;
       setProjects(current => draftEditingId ? current.map(x => x.id === draftEditingId ? result.data : x) : [result.data, ...current]);
-      setDraftTitle(''); setDraftQuote(''); setDraftRatio('9:16'); setDraftVoice('id-ID-GadisNeural');
+      setDraftTitle(''); setDraftQuote(''); setDraftRatio('9:16'); setDraftVoice('id-ID-GadisNeural'); setDraftNarrationStyle('menasihati');
       setDraftBackgroundId(''); setDraftMusicId(''); setDraftBackgroundFile(null); setDraftMusicFile(null); setDraftEditingId('');
       setNotice(draftEditingId ? 'Berkas berhasil diperbarui.' : 'Berkas berhasil disimpan. Baris kosong berikutnya siap diisi.');
     } catch (e) { setError('Gagal menyimpan berkas: ' + e.message); }
@@ -341,6 +345,7 @@ export default function ProduksiKata({ session, supabase }) {
     setDraftTitle(project.title || ''); setDraftQuote(project.quote_text || '');
     setDraftRatio(project.aspect_ratio || settings.canvas_ratio || '9:16');
     setDraftVoice(settings.narration_voice || 'id-ID-GadisNeural');
+    setDraftNarrationStyle(settings.narration_style || 'menasihati');
     setDraftBackgroundId(project.background_asset_id || ''); setDraftMusicId(project.music_asset_id || '');
     setDraftBackgroundFile(null); setDraftMusicFile(null); setTab('berkas');
     document.getElementById('produksi-kata-berkas-form')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -359,7 +364,7 @@ export default function ProduksiKata({ session, supabase }) {
     setDraftBusy(project.id); setError(''); setNotice('');
     let jobId = '';
     try {
-      const nextSettings = { ...settings, workflow_type: 'kata_bijak', is_draft: false, canvas_ratio: project.aspect_ratio || '9:16', narration_voice: chosenVoice, narration_style: 'calm_authoritative', karaoke_mode: 'word' };
+      const nextSettings = { ...settings, workflow_type: 'kata_bijak', is_draft: false, canvas_ratio: project.aspect_ratio || '9:16', narration_voice: chosenVoice, narration_style: settings.narration_style || 'menasihati', karaoke_mode: 'word' };
       const { error: updateError } = await supabase.from('produksi_kata_projects').update({ project_settings: nextSettings, status: 'queued', render_error: null, updated_at: new Date().toISOString() }).eq('id', project.id).eq('user_id', userId);
       if (updateError) throw updateError;
       const renderJobId = crypto.randomUUID();
@@ -464,6 +469,7 @@ export default function ProduksiKata({ session, supabase }) {
             <option value="id-ID-GadisNeural">Perempuan — tenang dan lembut</option><option value="id-ID-ArdiNeural">Laki-laki — tenang dan tegas</option>
             <option value="laras-female-cloned" disabled={!voiceSamples.female}>Kloning suara perempuan</option><option value="laras-male-cloned" disabled={!voiceSamples.male}>Kloning suara laki-laki</option><option value="laras-cloned">Suara Kloning Saya</option>
           </select></label>
+          <label className="studio-label">Gaya intonasi<select value={narrationStyle} onChange={e => setNarrationStyle(e.target.value)}>{NARRATION_STYLES.map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select><small className="pk-help">Mengatur jeda dan penekanan penyampaian narasi.</small></label>
           <div className="studio-section-title"><span>04 / MEDIA (OPSIONAL)</span><strong>Video dan musik latar</strong></div>
           <label className="studio-label">Video latar<select value={backgroundId} onChange={e => setBackgroundId(e.target.value)}><option value="">Tanpa video latar — hitam polos</option>{projectAssets.background.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
           <label className="studio-label pk-upload-label">Upload video latar<input type="file" accept="video/*,.mp4,.webm,.mov,.m4v" onChange={async e => { const file = e.target.files?.[0]; e.target.value=''; if (!file) return; setBusy('asset'); setError(''); try { const item = await uploadAsset('background', file); setBackgroundId(item.id); setNotice('Video latar ditambahkan.'); } catch (x) { setError(x.message); } finally { setBusy(''); } }} /></label>
@@ -472,7 +478,7 @@ export default function ProduksiKata({ session, supabase }) {
           {error && <div className="music-message error">{error}</div>}{notice && <div className="music-message success">{notice}</div>}
           <button className="studio-render-button" type="submit" disabled={busy !== ''}>{busy === 'render' ? 'Menyiapkan render…' : '▶ BUAT VIDEO KATA BIJAK'}</button>
         </form>
-        <aside className="pk-panel pk-summary"><div className="studio-section-title"><span>RINGKASAN PRODUKSI</span><strong>Pengaturan video</strong></div><div className="pk-summary-card"><span>RASIO</span><strong>{ratio}</strong></div><div className="pk-summary-card"><span>SUARA</span><strong>{voice === 'laras-cloned' ? 'Suara Kloning Saya' : voice}</strong></div><div className="pk-summary-card"><span>VIDEO LATAR</span><strong>{projectAssets.background.find(x => x.id === backgroundId)?.name || 'Hitam polos'}</strong></div><div className="pk-summary-card"><span>MUSIK LATAR</span><strong>{projectAssets.music.find(x => x.id === musicId)?.name || 'Tanpa musik'}</strong></div></aside>
+        <aside className="pk-panel pk-summary"><div className="studio-section-title"><span>RINGKASAN PRODUKSI</span><strong>Pengaturan video</strong></div><div className="pk-summary-card"><span>RASIO</span><strong>{ratio}</strong></div><div className="pk-summary-card"><span>SUARA</span><strong>{voice === 'laras-cloned' ? 'Suara Kloning Saya' : voice}</strong></div><div className="pk-summary-card"><span>GAYA INTONASI</span><strong>{NARRATION_STYLES.find(([value]) => value === narrationStyle)?.[1] || 'Menasehati'}</strong></div><div className="pk-summary-card"><span>VIDEO LATAR</span><strong>{projectAssets.background.find(x => x.id === backgroundId)?.name || 'Hitam polos'}</strong></div><div className="pk-summary-card"><span>MUSIK LATAR</span><strong>{projectAssets.music.find(x => x.id === musicId)?.name || 'Tanpa musik'}</strong></div></aside>
       </div>}
       {tab === 'berkas' && <div className="pk-berkas">
         <div className="pk-playlists">{playlistOptions.map(name => <button type="button" key={name} className={activePlaylist === name ? 'active' : ''} onClick={() => { setActivePlaylist(name); setDraftEditingId(''); setError(''); setNotice(''); }}>{name} <small>({projects.filter(p => p.category === name && p.project_settings?.workflow_type === 'kata_bijak' && p.project_settings?.is_draft !== false).length})</small></button>)}</div>
@@ -490,6 +496,7 @@ export default function ProduksiKata({ session, supabase }) {
             <label className="studio-label">Rasio layar<select value={draftRatio} onChange={e => setDraftRatio(e.target.value)}><option value="9:16">9:16 · Vertikal</option><option value="16:9">16:9 · Horizontal</option></select></label>
             <label className="studio-label">Suara narasi<select value={draftVoice} onChange={e => setDraftVoice(e.target.value)}><option value="id-ID-GadisNeural">Perempuan — Gadis Neural</option><option value="id-ID-ArdiNeural">Laki-laki — Ardi Neural</option><option value="laras-female-cloned" disabled={!voiceSamples.female}>Kloning perempuan</option><option value="laras-male-cloned" disabled={!voiceSamples.male}>Kloning laki-laki</option></select></label>
           </div>
+          <label className="studio-label">Gaya intonasi<select value={draftNarrationStyle} onChange={e => setDraftNarrationStyle(e.target.value)}>{NARRATION_STYLES.map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select><small className="pk-help">Pilihan ini disimpan bersama berkas dan digunakan saat tombol Buat dijalankan.</small></label>
           {error && <div className="music-message error">{error}</div>}{notice && <div className="music-message success">{notice}</div>}
           <button className="studio-render-button" type="submit" disabled={draftBusy !== ''}>{draftBusy === 'save' ? 'Menyimpan...' : draftEditingId ? 'SIMPAN PERUBAHAN' : '＋ SIMPAN'}</button>
           {draftEditingId && <button type="button" className="preview-button" onClick={() => { setDraftEditingId(''); setDraftTitle(''); setDraftQuote(''); setDraftBackgroundId(''); setDraftMusicId(''); setDraftBackgroundFile(null); setDraftMusicFile(null); }}>Batal Edit</button>}

@@ -176,11 +176,14 @@ export default function ProduksiKata({ session, supabase }) {
     if (!config.valid) throw new Error('Format file tidak sesuai.');
     if (file.size > config.max) throw new Error('Ukuran file melewati batas yang diizinkan.');
     const safeName = file.name.normalize('NFKD').replace(/[^a-zA-Z0-9._-]+/g, '-').replace(/^-+|-+$/g, '') || type;
-    const path = userId + '/' + crypto.randomUUID() + '-' + safeName;
+    const assetId = crypto.randomUUID();
+    const path = userId + '/' + assetId + '-' + safeName;
     const { error: uploadError } = await supabase.storage.from(config.bucket).upload(path, file, { contentType: config.mime, upsert: false });
     if (uploadError) throw uploadError;
     const { data, error: rowError } = await supabase.from('produksi_kata_assets').insert({
+      id: assetId, source_asset_id: assetId,
       user_id: userId, source_user_id: userId, asset_type: type, name: file.name,
+      source_bucket: config.bucket, source_path: path,
       storage_bucket: config.bucket, storage_path: path, mime_type: config.mime,
       size_bytes: file.size, metadata: { original_name: file.name }
     }).select('*').single();

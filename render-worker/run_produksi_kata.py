@@ -37,8 +37,9 @@ def apply_narration_style(text, style):
 
     if style in ("menasihati", "penuh_kasih"):
         value = re.sub(r"^(Nak|Anakku|Nak,|Anakku,)[,;:]?\s*", r"\1... ", value, flags=re.IGNORECASE)
-        value = re.sub(r"\s+(dan|tetapi|namun|karena|agar|supaya)\s+", r", \1 ", value, flags=re.IGNORECASE)
-        value = re.sub(r"\s+(perlakukan|ingatlah|jangan|ketahuilah)\s+", r", \1 ", value, flags=re.IGNORECASE)
+        value = re.sub(r"\s+(dan|tetapi|namun|karena|agar|supaya)\s+", lambda match: ", " + match.group(1).lower() + " ", value, flags=re.IGNORECASE)
+        value = re.sub(r"\s+(perlakukan|ingatlah|jangan|ketahuilah)\s+", lambda match: ", " + match.group(1).lower() + " ", value, flags=re.IGNORECASE)
+        value = re.sub(r",\s*,+", ", ", value)
     elif style == "bercerita":
         value = re.sub(r"\s+(lalu|kemudian|suatu hari|akhirnya)\s+", r", \1 ", value, flags=re.IGNORECASE)
     elif style == "sedih":

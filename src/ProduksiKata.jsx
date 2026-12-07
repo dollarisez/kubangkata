@@ -121,7 +121,13 @@ export default function ProduksiKata({ session, supabase }) {
       ])
     ]);
     if (projectResult.error) setError('Gagal memuat proyek: ' + projectResult.error.message);
-    else setProjects(projectResult.data || []);
+    else setProjects((projectResult.data || []).map(project => {
+      const settings = typeof project.project_settings === 'string'
+        ? (() => { try { return JSON.parse(project.project_settings); } catch { return {}; } })()
+        : (project.project_settings || {});
+      if (settings.workflow_type !== 'kata_bijak') return project;
+      return { ...project, category: classifyCategory((project.title || '') + ' ' + (project.quote_text || '')) };
+    }));
     if (assetResult.error) setError('Gagal memuat aset: ' + assetResult.error.message);
     else {
       const rows = assetResult.data || [];
@@ -153,7 +159,7 @@ export default function ProduksiKata({ session, supabase }) {
 
   useEffect(() => { loadData(); }, [loadData]);
 
-  const playlistOptions = useMemo(() => [...PLAYLISTS, ...new Set(projects.map(x => x.category).filter(x => x && !PLAYLISTS.includes(x)))], [projects]);
+  const playlistOptions = PLAYLISTS;
 
   const projectAssets = useMemo(() => ({
     background: assets.background.concat(assets.video),

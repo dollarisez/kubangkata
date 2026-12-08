@@ -1078,7 +1078,7 @@ function App() {
                     {item.thumbnail_usage && <span title="Pemakaian token AI untuk thumbnail terakhir">AI Thumbnail: {Number(item.thumbnail_usage.total_tokens || 0).toLocaleString('id-ID')} token · US${Number(item.thumbnail_cost_usd || 0).toFixed(6)}</span>}
                     {(item.render_error || item.linkError) && <span className="video-result-error">{item.render_error || item.linkError}</span>}
 
-                    <button type="button" className="button-secondary" onClick={() => editProject(item)} disabled={projectActionBusy === item.id} style={{marginTop:10,width:'100%'}}><Pencil size={14}/>{projectActionBusy === item.id ? 'Membuka editor…' : 'Edit Video'}</button>
+                    <button type="button" className="button-secondary video-result-edit-button" onClick={() => editProject(item)} disabled={projectActionBusy === item.id}><Pencil size={15}/><span>{projectActionBusy === item.id ? 'Membuka editor…' : 'Edit Video'}</span></button>
                   </div>
                 </article>)}</div>}
           </section>}

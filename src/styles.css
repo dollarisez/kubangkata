@@ -277,3 +277,13 @@
 
 /* Keep output specifications below the full workspace, in a wide compact layout. */
 .output-card-wide{width:100%;margin-top:16px}.output-spec-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));column-gap:22px}.output-spec-grid .output-line{gap:10px}.output-spec-grid .output-line b{text-align:right}@media(max-width:560px){.output-spec-grid{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:14px}.output-card-wide{padding:14px}}
+
+.video-result-subtitle-button {
+  margin-top: 0;
+  background: linear-gradient(135deg, rgba(14, 165, 233, .12), rgba(99, 102, 241, .10));
+  border-color: rgba(56, 189, 248, .35);
+}
+.video-result-subtitle-button:hover:not(:disabled) {
+  background: linear-gradient(135deg, rgba(14, 165, 233, .20), rgba(99, 102, 241, .16));
+  border-color: rgba(56, 189, 248, .58);
+}

@@ -495,7 +495,7 @@ function App() {
   const sequenceEffectiveDuration = sequenceVideos.reduce((sum, item) => sum + (item.duration || 0), 0) - sequenceFadeDurations.reduce((sum, fade) => sum + fade, 0);
   const sequenceReady = sequenceVideos.length > 0 && sequenceVideos.every(item => Number.isFinite(item.duration) && item.duration > 0) && sequenceEffectiveDuration >= (audioDuration || Infinity);
   const activeVideoReady = videoMode === 'loop' ? Boolean(videoFile && videoValid) : sequenceReady;
-  const canPreview = quote.trim().length > 0 && (videoMode === 'loop' ? Boolean(videoUrl) : sequenceVideos.length > 0) && Boolean(audioUrl);
+  const canPreview = (videoMode === 'loop' ? Boolean(videoUrl) : sequenceVideos.length > 0) && Boolean(audioUrl);
 
   useEffect(() => {
     if (!playing || videoMode !== 'sequence' || !sequenceVideos.length) return;
@@ -588,7 +588,6 @@ function App() {
       setNotice('Masuk terlebih dahulu sebelum membuat video.');
       return;
     }
-    if (!quote.trim()) { setNotice('Tulis atau pilih kata-kata terlebih dahulu.'); return; }
     if (!audioFile || !audioValid) { setNotice('Pilih musik MP3 dan tunggu durasinya terbaca.'); return; }
     const selectedVideos = videoMode === 'loop'
       ? (videoFile && videoValid ? [{ id: 'loop-background', file: videoFile, duration: videoDuration }] : [])
@@ -852,12 +851,12 @@ function App() {
           <div className={`workspace-grid ${activeNav !== "Buat Video" ? "history-mode-hidden" : ""}`}>
             <section className="editor-column">
               <div className="panel" id="quote-editor">
-                <div className="panel-heading"><div className="step-number">01</div><div><h2>Kata-kata bijak</h2><p>Satu video berisi satu kutipan.</p></div><span className="panel-tag">WAJIB</span></div>
+                <div className="panel-heading"><div className="step-number">01</div><div><h2>Kata-kata bijak</h2><p>Satu video berisi satu kutipan.</p></div><span className="panel-tag">OPSIONAL</span></div>
                 <label className="field-label">KATEGORI KONTEN</label>
                 <div className="category-tabs">{CATEGORIES.map(item => <button key={item} className={category === item ? 'selected' : ''} onClick={() => setCategory(item)}>{item}</button>)}</div>
-                <label className="field-label quote-label" htmlFor="quote">TULIS KATA-KATA ANDA <span>{quote.length}/500</span></label>
-                <textarea id="quote" maxLength={500} value={quote} onChange={e => setQuote(e.target.value)} placeholder="Tuliskan satu kata-kata bijak di sini..." />
-                <div className="field-foot"><span>{quoteWords} karakter</span><span>Disarankan 80–180 karakter</span></div>
+                <label className="field-label quote-label" htmlFor="quote">TULIS KATA-KATA ANDA <span>{quote.length}/500 · OPSIONAL</span></label>
+                <textarea id="quote" maxLength={500} value={quote} onChange={e => setQuote(e.target.value)} placeholder="Boleh dikosongkan jika ingin video musik tanpa kata-kata..." />
+                <div className="field-foot"><span>{quoteWords} karakter</span><span>Kosongkan untuk video tanpa teks kata-kata</span></div>
                 </div>
 
               <div className="panel" id="media-upload">

@@ -20,6 +20,8 @@ import worker as engine  # noqa: E402
 _original_generate_kata_bijak_speech = engine.generate_kata_bijak_speech
 _original_process_job = engine.process_job
 ACTIVE_NARRATION_STYLE = "menasihati"
+ACTIVE_NARRATION_VOICE = "laras-cloned"
+ACTIVE_NARRATION_DURATION = 60
 
 
 def remove_render_markers(text):
@@ -142,6 +144,21 @@ def apply_narration_audio_style(destination, style):
 
 
 def generate_quote_only_speech(title, quote, destination, voice="id-ID-GadisNeural"):
+    if ACTIVE_NARRATION_VOICE == "none":
+        # Keep the visual typewriter workflow active without synthesizing speech.
+        # A silent audio bed provides a stable render duration and leaves optional
+        # background music available to the normal mixer.
+        subprocess.run([
+            "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+            "-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=44100",
+            "-t", str(ACTIVE_NARRATION_DURATION), "-c:a", "pcm_s16le",
+            str(destination)
+        ], check=True, capture_output=True, text=True, timeout=120)
+        print(
+            f"[TTS] Tanpa suara narasi; video berjalan {ACTIVE_NARRATION_DURATION} detik.",
+            flush=True,
+        )
+        return []
     styled_quote = apply_narration_style(remove_render_markers(quote), ACTIVE_NARRATION_STYLE)
     print(f"[TTS] Gaya intonasi suara kloning: {ACTIVE_NARRATION_STYLE}", flush=True)
     original_words = _original_generate_kata_bijak_speech(
@@ -161,7 +178,7 @@ def generate_quote_only_speech(title, quote, destination, voice="id-ID-GadisNeur
 
 
 def process_kubangkata_job(job):
-    global ACTIVE_NARRATION_STYLE
+    global ACTIVE_NARRATION_STYLE, ACTIVE_NARRATION_VOICE, ACTIVE_NARRATION_DURATION
     rows = engine.api(
         "GET",
         "/rest/v1/produksi_kata_projects",
@@ -175,10 +192,14 @@ def process_kubangkata_job(job):
         except (TypeError, ValueError):
             settings = {}
     ACTIVE_NARRATION_STYLE = settings.get("narration_style") or "menasihati"
+    ACTIVE_NARRATION_VOICE = settings.get("narration_voice") or "laras-cloned"
+    ACTIVE_NARRATION_DURATION = 180 if settings.get("canvas_ratio") == "16:9" else 60
     try:
         return _original_process_job(job)
     finally:
         ACTIVE_NARRATION_STYLE = "menasihati"
+        ACTIVE_NARRATION_VOICE = "laras-cloned"
+        ACTIVE_NARRATION_DURATION = 60
 
 
 engine.generate_kata_bijak_speech = generate_quote_only_speech

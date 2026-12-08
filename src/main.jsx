@@ -365,20 +365,6 @@ function App() {
     );
     if (nextCategory === null) return;
 
-    const currentCorrections = Object.entries(project.project_settings?.subtitle_corrections || {})
-      .map(([wrong, right]) => `${wrong}=${right}`).join('\\n');
-    const nextCorrections = window.prompt(
-      'KOREKSI SUBTITLE DARI AUDIO\\n\\nBagian ini BUKAN untuk mengganti teks utama. Gunakan hanya jika subtitle hasil pengenalan suara salah dengar.\\n\\nTulis satu koreksi per baris dengan format:\\nkata_salah=kata_yang_benar\\n\\nContoh:\\nbahagya=bahagia\\ncintaku=cintaku\\n\\nBiarkan kosong jika tidak ada koreksi.',
-      currentCorrections
-    );
-    if (nextCorrections === null) return;
-
-    const subtitleMap = Object.fromEntries(nextCorrections.split(/\\r?\\n/)
-      .map(line => {
-        const i = line.indexOf('=');
-        return i > 0 ? [line.slice(0, i).trim().toLocaleLowerCase('id-ID'), line.slice(i + 1).trim()] : null;
-      })
-      .filter(item => item && item[0] && item[1]));
     const cleanCategory = nextCategory.trim();
     if (!['Kehidupan', 'Renungan', 'Motivasi'].includes(cleanCategory)) {
       setThumbnailNotice('Kategori tidak valid. Pilih Kehidupan, Renungan, atau Motivasi.');
@@ -392,7 +378,6 @@ function App() {
         .update({
           quote_text: cleanQuote,
           category: cleanCategory,
-          project_settings: { ...(project.project_settings || {}), subtitle_corrections: subtitleMap },
           status: 'queued',
           render_error: null
         })

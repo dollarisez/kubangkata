@@ -422,7 +422,16 @@ function App() {
       const mediaAssets = mode === 'loop'
         ? [musicAsset, byId.get(fullProject.background_asset_id)]
         : [musicAsset, ...sequence.map(entry => byId.get(entry.asset_id))];
-      const mediaFiles = await Promise.all(mediaAssets.map((asset, index) => toFile(asset, index, mediaAssets.length)));
+      // Batasi unduhan paralel agar banyak klip latar tidak membebani koneksi browser/Storage.
+      const mediaFiles = [];
+      const downloadBatchSize = 3;
+      for (let start = 0; start < mediaAssets.length; start += downloadBatchSize) {
+        const batch = await Promise.all(
+          mediaAssets.slice(start, start + downloadBatchSize)
+            .map((asset, offset) => toFile(asset, start + offset, mediaAssets.length))
+        );
+        mediaFiles.push(...batch);
+      }
       const musicFile = mediaFiles[0];
       let bgFile = null;
       let bgUrl = '';

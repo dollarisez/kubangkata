@@ -82,3 +82,26 @@
 .produksi-kata-page .pk-search-field input::placeholder{color:#77849b}
 .produksi-kata-page .pk-search-field:focus-within{border-color:#9275ff;box-shadow:0 0 0 2px #9275ff20}
 .produksi-kata-page .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+
+
+/* Checklist pemasangan musik latar per kata bijak */
+.pk-music-check-summary{display:flex;flex-wrap:wrap;gap:8px 16px;padding:11px 12px;border:1px solid var(--line);border-radius:8px;background:#0d1627}
+.pk-music-check-summary span{display:flex;align-items:center;gap:6px;color:#aeb8ca;font-size:9px}
+.pk-music-check-summary strong{color:#edf0f8}
+.pk-dot{width:8px;height:8px;border-radius:50%;display:inline-block}
+.pk-dot.missing{background:#e6b85c}.pk-dot.has-music{background:#55c99a}.pk-dot.processed{background:#8f7bff}
+.pk-music-bulk{display:flex;align-items:end;gap:8px;flex-wrap:wrap;padding:12px;border:1px solid var(--line);border-radius:9px;background:#0d1627}
+.pk-music-bulk .studio-label{display:grid;gap:6px;flex:1 1 220px;margin:0;color:#aeb8ca;font-size:9px}
+.pk-music-bulk select{width:100%;border:1px solid #34415a;background:#101729;color:#edf0f8;border-radius:7px;padding:9px;font:inherit;font-size:10px}
+.pk-music-bulk button{border:1px solid #8b79e8;background:#7861d5;color:white;border-radius:7px;padding:9px 12px;font-size:9px;cursor:pointer}
+.pk-music-bulk button:disabled{opacity:.4;cursor:not-allowed}
+.pk-music-bulk button.pk-clear-selection{border-color:#34415a;background:#151e31;color:#bfc8d9}
+.pk-music-check{display:flex;align-items:center;gap:7px;flex-shrink:0;color:#c1b3ff;font-size:10px}
+.pk-music-check input{width:16px;height:16px;accent-color:#9275ff;cursor:pointer}
+.pk-music-check span{min-width:19px}
+.pk-music-statuses{display:flex;gap:5px;flex-wrap:wrap}
+.pk-music-pill{display:inline-flex;align-items:center;width:max-content;font-size:8px;font-style:normal;border:1px solid;border-radius:5px;padding:3px 6px}
+.pk-music-pill.missing{color:#e6c477;border-color:#d4ad5b55;background:#d4ad5b0d}
+.pk-music-pill.has-music{color:#83d8b0;border-color:#61c99b55;background:#61c99b0d}
+.pk-music-pill.processed{color:#b6a7ff;border-color:#9275ff66;background:#9275ff12}
+@media(max-width:620px){.pk-music-bulk{align-items:stretch}.pk-music-bulk button{flex:1}}

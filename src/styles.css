@@ -274,6 +274,12 @@
   font-size: 12px;
   line-height: 1.55;
 }
+.subtitle-cue-list{display:grid;gap:10px;margin-top:14px}
+.subtitle-cue-summary{color:var(--muted,#9aa6b8);font-size:11px}
+.subtitle-cue-row{display:grid;gap:6px;padding:11px;border:1px solid var(--line);border-radius:9px;background:#0b1423}
+.subtitle-cue-time{font-size:10px;font-weight:700;letter-spacing:.3px;color:#82cfff;font-variant-numeric:tabular-nums}
+.subtitle-cue-row textarea{width:100%;min-height:48px;resize:vertical;border:1px solid var(--border,rgba(255,255,255,.14));border-radius:8px;padding:10px 12px;color:inherit;background:rgba(8,15,28,.55);font:inherit;line-height:1.5}
+.subtitle-cue-empty{margin-top:14px;padding:13px;border:1px dashed #9275ff66;border-radius:9px;background:#9275ff0c;color:#c6cce0;font-size:12px;line-height:1.6}
 
 /* Keep output specifications below the full workspace, in a wide compact layout. */
 .output-card-wide{width:100%;margin-top:16px}.output-spec-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));column-gap:22px}.output-spec-grid .output-line{gap:10px}.output-spec-grid .output-line b{text-align:right}@media(max-width:560px){.output-spec-grid{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:14px}.output-card-wide{padding:14px}}

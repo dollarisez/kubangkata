@@ -484,7 +484,9 @@ def process_job(job):
             background_durations=background_durations
         )
         db_patch("render_jobs", {"id": job_id}, {"progress": 90})
-        output_object = f"{job['user_id']}/{project_id}.mp4"
+        # Gunakan path unik per job agar render ulang proyek yang sama tidak
+        # berbenturan dengan objek MP4 hasil render sebelumnya di Supabase Storage.
+        output_object = f"{job['user_id']}/{project_id}/{job_id}.mp4"
         storage_upload("rendered-videos", output_object, output_path)
         reference_path = folder / "thumbnail-reference.jpg"
         reference_time = max(0.2, min(duration * 0.40, duration - 0.2))

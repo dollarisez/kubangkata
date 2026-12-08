@@ -1,22 +1,16 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import './produksi-kata.css';
 
-const PLAYLISTS = [
-  'LAGU GALAU & PATAH HATI',
-  'LAGU CINTA & ROMANTIS',
-  'MUSIK AKUSTIK & SANTAI',
-  'DANGDUT POP MODERN'
-];
+const PLAYLISTS = ['Kehidupan', 'Renungan', 'Motivasi'];
 
 function classifyCategory(value) {
   const text = String(value || '').toLocaleLowerCase('id-ID');
   const rules = [
-    ['LAGU GALAU & PATAH HATI', ['galau','patah hati','kehilangan','ditinggalkan','perpisahan','putus','mantan','luka','kecewa','air mata','kesepian']],
-    ['LAGU CINTA & ROMANTIS', ['cinta','sayang','rindu','kasih','romantis','jatuh hati','kekasih','pasangan','setia','bersamamu','selamanya','pelukan']],
-    ['DANGDUT POP MODERN', ['dangdut','koplo','goyang','kendang','pesta','joget','bergoyang','gembira','ceria','asyik']],
-    ['MUSIK AKUSTIK & SANTAI', ['akustik','acoustic','gitar','santai','tenang','damai','relaks','pagi','senja','kopi','perjalanan','chill']]
+    ['Motivasi', ['motivasi','semangat','bangkit','berjuang','perjuangan','usaha','kerja keras','mimpi','sukses','pantang menyerah','percaya diri','tujuan','disiplin']],
+    ['Renungan', ['renungan','hikmah','makna','takdir','ikhlas','bersyukur','kesalahan','pelajaran','diam','kehilangan','luka','cobaan','ujian','penyesalan']],
+    ['Kehidupan', ['kehidupan','hidup','keluarga','orang tua','teman','sahabat','dunia','masa depan','perjalanan','usia','rezeki','uang','rumah','pekerjaan']]
   ];
-  let best = PLAYLISTS[2], score = 0;
+  let best = PLAYLISTS[0], score = 0;
   for (const [category, words] of rules) {
     const next = words.reduce((sum, word) => sum + (text.includes(word) ? (word.includes(' ') ? 2 : 1) : 0), 0);
     if (next > score) { best = category; score = next; }

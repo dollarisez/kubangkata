@@ -1,3 +1,4 @@
 requests==2.32.5
 Pillow==11.3.0
 faster-whisper==1.2.1
+av==14.4.0

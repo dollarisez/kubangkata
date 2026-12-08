@@ -105,3 +105,34 @@
 .pk-music-pill.has-music{color:#83d8b0;border-color:#61c99b55;background:#61c99b0d}
 .pk-music-pill.processed{color:#b6a7ff;border-color:#9275ff66;background:#9275ff12}
 @media(max-width:620px){.pk-music-bulk{align-items:stretch}.pk-music-bulk button{flex:1}}
+
+
+.pk-create-all-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 14px 0;
+  padding: 16px;
+  border: 1px solid rgba(99, 142, 196, .28);
+  border-radius: 14px;
+  background: rgba(35, 76, 125, .08);
+}
+.pk-create-all-row > div { display: grid; gap: 5px; }
+.pk-create-all-row strong { color: var(--text, inherit); font-size: .95rem; }
+.pk-create-all-row small { color: var(--muted, #8b95a5); font-size: .82rem; }
+.pk-create-all-row button {
+  flex: 0 0 auto;
+  border: 0;
+  border-radius: 9px;
+  padding: 11px 17px;
+  color: #fff;
+  background: #2463a5;
+  font-weight: 800;
+  cursor: pointer;
+}
+.pk-create-all-row button:disabled { opacity: .5; cursor: not-allowed; }
+@media (max-width: 640px) {
+  .pk-create-all-row { align-items: stretch; flex-direction: column; }
+  .pk-create-all-row button { width: 100%; }
+}

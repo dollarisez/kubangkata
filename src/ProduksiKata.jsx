@@ -386,10 +386,10 @@ export default function ProduksiKata({ session, supabase }) {
     if (activeRenderId) { setError('Tunggu render yang sedang berjalan selesai.'); return; }
     const settings = typeof project.project_settings === 'string' ? (() => { try { return JSON.parse(project.project_settings); } catch { return {}; } })() : (project.project_settings || {});
     const chosenVoice = settings.narration_voice || 'id-ID-GadisNeural';
-    if ((chosenVoice === 'laras-cloned' || chosenVoice === 'laras-female-cloned') && !voiceSamples.female) {
+    if (chosenVoice !== 'none' && (chosenVoice === 'laras-cloned' || chosenVoice === 'laras-female-cloned') && !voiceSamples.female) {
       setError('Sampel kloning perempuan belum ditemukan. Upload sampel atau pilih suara bawaan.'); return;
     }
-    if (chosenVoice === 'laras-male-cloned' && !voiceSamples.male) {
+    if (chosenVoice !== 'none' && chosenVoice === 'laras-male-cloned' && !voiceSamples.male) {
       setError('Sampel kloning laki-laki belum ditemukan. Upload sampel atau pilih suara bawaan.'); return;
     }
     setDraftBusy(project.id); setError(''); setNotice('');
@@ -504,7 +504,7 @@ export default function ProduksiKata({ session, supabase }) {
             <div><label className="studio-label">Sampel kloning laki-laki<input type="file" accept=".mp3,.wav,audio/mpeg,audio/wav" disabled={busy === 'voice'} onChange={e => uploadVoice(e, 'male')} /></label><small>{voiceSamples.male?.name || 'Belum tersedia'}</small></div>
           </div>
           <label className="studio-label">Karakter suara<select value={voice} onChange={e => setVoice(e.target.value)}>
-            <option value="id-ID-GadisNeural">Perempuan — tenang dan lembut</option><option value="id-ID-ArdiNeural">Laki-laki — tenang dan tegas</option>
+            <option value="none">Tanpa suara narasi</option><option value="id-ID-GadisNeural">Perempuan — tenang dan lembut</option><option value="id-ID-ArdiNeural">Laki-laki — tenang dan tegas</option>
             <option value="laras-female-cloned" disabled={!voiceSamples.female}>Kloning suara perempuan</option><option value="laras-male-cloned" disabled={!voiceSamples.male}>Kloning suara laki-laki</option><option value="laras-cloned">Suara Kloning Saya</option>
           </select></label>
           <label className="studio-label">Gaya intonasi<select value={narrationStyle} onChange={e => setNarrationStyle(e.target.value)}>{NARRATION_STYLES.map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select><small className="pk-help">Mengatur jeda dan penekanan penyampaian narasi.</small></label>
@@ -517,7 +517,7 @@ export default function ProduksiKata({ session, supabase }) {
           <button className="studio-render-button" type="submit" disabled={busy !== ''}>{busy === 'render' ? 'Menyiapkan render…' : editingProjectId ? 'SIMPAN & RENDER ULANG' : '▶ BUAT VIDEO KATA BIJAK'}</button>
           {editingProjectId && <button type="button" className="preview-button" onClick={cancelHistoryEdit}>Batal Edit</button>}
         </form>
-        <aside className="pk-panel pk-summary"><div className="studio-section-title"><span>RINGKASAN PRODUKSI</span><strong>Pengaturan video</strong></div><div className="pk-summary-card"><span>RASIO</span><strong>{ratio}</strong></div><div className="pk-summary-card"><span>SUARA</span><strong>{voice === 'laras-cloned' ? 'Suara Kloning Saya' : voice}</strong></div><div className="pk-summary-card"><span>GAYA INTONASI</span><strong>{NARRATION_STYLES.find(([value]) => value === narrationStyle)?.[1] || 'Menasehati'}</strong></div><div className="pk-summary-card"><span>VIDEO LATAR</span><strong>{projectAssets.background.find(x => x.id === backgroundId)?.name || 'Hitam polos'}</strong></div><div className="pk-summary-card"><span>MUSIK LATAR</span><strong>{projectAssets.music.find(x => x.id === musicId)?.name || 'Tanpa musik'}</strong></div></aside>
+        <aside className="pk-panel pk-summary"><div className="studio-section-title"><span>RINGKASAN PRODUKSI</span><strong>Pengaturan video</strong></div><div className="pk-summary-card"><span>RASIO</span><strong>{ratio}</strong></div><div className="pk-summary-card"><span>SUARA</span><strong>{voice === 'none' ? 'Tanpa suara narasi' : voice === 'laras-cloned' ? 'Suara Kloning Saya' : voice}</strong></div><div className="pk-summary-card"><span>GAYA INTONASI</span><strong>{NARRATION_STYLES.find(([value]) => value === narrationStyle)?.[1] || 'Menasehati'}</strong></div><div className="pk-summary-card"><span>VIDEO LATAR</span><strong>{projectAssets.background.find(x => x.id === backgroundId)?.name || 'Hitam polos'}</strong></div><div className="pk-summary-card"><span>MUSIK LATAR</span><strong>{projectAssets.music.find(x => x.id === musicId)?.name || 'Tanpa musik'}</strong></div></aside>
       </div>}
       {tab === 'berkas' && <div className="pk-berkas">
         <div className="pk-playlists">{playlistOptions.map(name => <button type="button" key={name} className={activePlaylist === name ? 'active' : ''} onClick={() => { setActivePlaylist(name); setDraftEditingId(''); setError(''); setNotice(''); }}>{name} <small>({projects.filter(p => p.category === name && p.project_settings?.workflow_type === 'kata_bijak' && p.project_settings?.is_draft !== false).length})</small></button>)}</div>
@@ -533,7 +533,7 @@ export default function ProduksiKata({ session, supabase }) {
           </div>
           <div className="pk-berkas-grid">
             <label className="studio-label">Rasio layar<select value={draftRatio} onChange={e => setDraftRatio(e.target.value)}><option value="9:16">9:16 · Vertikal</option><option value="16:9">16:9 · Horizontal</option></select></label>
-            <label className="studio-label">Suara narasi<select value={draftVoice} onChange={e => setDraftVoice(e.target.value)}><option value="id-ID-GadisNeural">Perempuan — Gadis Neural</option><option value="id-ID-ArdiNeural">Laki-laki — Ardi Neural</option><option value="laras-female-cloned" disabled={!voiceSamples.female}>Kloning perempuan</option><option value="laras-male-cloned" disabled={!voiceSamples.male}>Kloning laki-laki</option></select></label>
+            <label className="studio-label">Suara narasi<select value={draftVoice} onChange={e => setDraftVoice(e.target.value)}><option value="none">Tanpa suara narasi</option><option value="id-ID-GadisNeural">Perempuan — Gadis Neural</option><option value="id-ID-ArdiNeural">Laki-laki — Ardi Neural</option><option value="laras-female-cloned" disabled={!voiceSamples.female}>Kloning perempuan</option><option value="laras-male-cloned" disabled={!voiceSamples.male}>Kloning laki-laki</option></select></label>
           </div>
           <div className="studio-section-title"><span>TAMPILAN TEKS</span><strong>Tulisan besar di video</strong></div>
           <label className="studio-label">Kecepatan efek ketik: {typingSpeed} ms per huruf<input type="range" min="25" max="100" step="5" value={typingSpeed} onChange={e => setTypingSpeed(Number(e.target.value))} /></label>

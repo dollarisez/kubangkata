@@ -1,5 +1,6 @@
 """Run one migrated Produksi Kata render job using the proven GETARAN renderer."""
 import os
+import subprocess
 import re
 import sys
 import time
@@ -181,6 +182,43 @@ def process_kubangkata_job(job):
 
 
 engine.generate_kata_bijak_speech = generate_quote_only_speech
+
+# Produksi Kata uses the same large typewriter text treatment as Buat Video,
+# not the small two-line karaoke subtitle layout used for music lyrics.
+_original_make_karaoke_sequence = engine.make_karaoke_sequence
+
+
+def make_kubangkata_text_sequence(duration, folder, music_path, quote, project, words_override=None):
+    settings = project.get("project_settings") or {}
+    if isinstance(settings, str):
+        try:
+            import json
+            settings = json.loads(settings)
+        except (TypeError, ValueError):
+            settings = {}
+    if settings.get("workflow_type") != "kata_bijak":
+        return _original_make_karaoke_sequence(
+            duration, folder, music_path, quote, project, words_override=words_override
+        )
+    text_project = dict(project)
+    text_project.update({
+        "text_size": settings.get("text_size", 80),
+        "text_color": settings.get("text_color", "white"),
+        "text_position": settings.get("text_position", "center"),
+    })
+    speed_ms = max(25, min(100, int(settings.get("typing_speed_ms", 55))))
+    print(
+        f"[TEXT] Produksi Kata: large typewriter text "
+        f"size={text_project['text_size']} color={text_project['text_color']} "
+        f"position={text_project['text_position']} speed={speed_ms}ms",
+        flush=True,
+    )
+    return engine.make_typewriter_sequence(
+        remove_render_markers(quote), speed_ms, duration, folder, text_project
+    )
+
+
+engine.make_karaoke_sequence = make_kubangkata_text_sequence
 engine.process_job = process_kubangkata_job
 
 SOURCE_USER_FOLDER = "getaran-import/b48efd1a-7c41-4bb1-b921-77adf73b3b77/b48efd1a-7c41-4bb1-b921-77adf73b3b77"

@@ -271,7 +271,8 @@ export default function ProduksiKata({ session, supabase }) {
 
   const draftRows = projects.filter(project => {
     const settings = typeof project.project_settings === 'string' ? (() => { try { return JSON.parse(project.project_settings); } catch { return {}; } })() : (project.project_settings || {});
-    return settings.workflow_type === 'kata_bijak' && settings.is_draft !== false && project.category === activePlaylist;
+    const category = project.category || classifyCategory((project.title || '') + ' ' + (project.quote_text || ''));
+    return settings.workflow_type === 'kata_bijak' && settings.is_draft !== false && category === activePlaylist;
   });
 
   const visibleDraftRows = useMemo(() => {
@@ -287,7 +288,8 @@ export default function ProduksiKata({ session, supabase }) {
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
     const anchor = document.createElement('a');
     anchor.href = url; anchor.download = 'kubangkata-berkas-kata-bijak.csv';
-    document.body.appendChild(anchor); anchor.click(); anchor.remove(); URL.revokeObjectURL(url);
+    document.body.appendChild(anchor); anchor.click(); anchor.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     setNotice(draftRows.length + ' berkas berhasil diekspor ke CSV.');
   }
 

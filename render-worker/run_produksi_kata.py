@@ -20,8 +20,8 @@ import worker as engine  # noqa: E402
 _original_generate_kata_bijak_speech = engine.generate_kata_bijak_speech
 _original_process_job = engine.process_job
 ACTIVE_NARRATION_STYLE = "menasihati"
-ACTIVE_NARRATION_VOICE = "laras-cloned"
-ACTIVE_NARRATION_DURATION = 60
+ACTIVE_NARRATION_VOICE = "none"
+ACTIVE_NARRATION_DURATION = 20
 ACTIVE_TYPEWRITER_ENABLED = True
 
 
@@ -197,7 +197,7 @@ def analyze_quote_music_mood(text):
     return best[:3]
 
 
-def choose_music_excerpt(music_path, quote, excerpt_seconds=18.0):
+def choose_music_excerpt(music_path, quote, excerpt_seconds=20.0):
     import array
     import math
     import sys
@@ -290,7 +290,7 @@ def render_kubangkata_video(project, music_asset, background_asset, music_path, 
 
     music_duration = engine.probe_duration(str(music_path))
     start, excerpt_duration, mood = choose_music_excerpt(
-        music_path, (project.get("quote_text") or "") + " " + (project.get("title") or "")
+        music_path, (project.get("quote_text") or "") + " " + (project.get("title") or ""), excerpt_seconds=20.0
     )
     narration_duration = engine.probe_duration(str(narration_path))
     excerpt_path = Path(workdir) / "music-excerpt.wav"
@@ -304,17 +304,16 @@ def render_kubangkata_video(project, music_asset, background_asset, music_path, 
         ],
         check=True, capture_output=True, text=True, timeout=180,
     )
-    # Repeat only the selected 18-second passage to cover the spoken quote.
-    # Fade the full bed at its beginning/end; the original mixer keeps it below
-    # the narration so the words remain clear.
+    # Repeat the selected 20-second passage. No spoken narration is used;
+    # compensate for the legacy mixer gain so music is the main audio at full level.
     fade_out_start = max(0.0, narration_duration - 0.8)
     subprocess.run(
         [
             "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
             "-stream_loop", "-1", "-i", str(excerpt_path),
             "-t", f"{narration_duration:.3f}",
-            "-af", f"afade=t=in:st=0:d=0.8,afade=t=out:st={fade_out_start:.3f}:d=0.8",
-            "-ac", "2", "-ar", "44100", "-c:a", "pcm_s16le", str(bed_path),
+            "-af", f"afade=t=in:st=0:d=0.8,afade=t=out:st={fade_out_start:.3f}:d=0.8,volume=12.5",
+            "-ac", "2", "-ar", "44100", "-c:a", "pcm_f32le", str(bed_path),
         ],
         check=True, capture_output=True, text=True, timeout=240,
     )
@@ -349,15 +348,15 @@ def process_kubangkata_job(job):
         except (TypeError, ValueError):
             settings = {}
     ACTIVE_NARRATION_STYLE = settings.get("narration_style") or "menasihati"
-    ACTIVE_NARRATION_VOICE = settings.get("narration_voice") or "laras-cloned"
-    ACTIVE_NARRATION_DURATION = 180 if settings.get("canvas_ratio") == "16:9" else 60
+    ACTIVE_NARRATION_VOICE = "none"
+    ACTIVE_NARRATION_DURATION = 20
     ACTIVE_TYPEWRITER_ENABLED = settings.get("typing_effect_enabled", True) is not False
     try:
         return _original_process_job(job)
     finally:
         ACTIVE_NARRATION_STYLE = "menasihati"
-        ACTIVE_NARRATION_VOICE = "laras-cloned"
-        ACTIVE_NARRATION_DURATION = 60
+        ACTIVE_NARRATION_VOICE = "none"
+        ACTIVE_NARRATION_DURATION = 20
         ACTIVE_TYPEWRITER_ENABLED = True
 
 

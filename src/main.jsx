@@ -623,6 +623,7 @@ function App() {
     const audioPath = `${userId}/${crypto.randomUUID()}-${safeName(audioFile.name)}`;
     const uploadedPaths = [];
     let mediaRows = [];
+    let projectSaved = false;
 
     try {
       const { error: audioUploadError } = await supabase.storage.from('source-audio').upload(audioPath, audioFile, {
@@ -675,6 +676,7 @@ function App() {
       if(editingProject?.id){const result=await supabase.from('video_projects').update(payload).eq('id',editingProject.id).eq('user_id',userId).select('id,status,created_at').single();project=result.data;projectError=result.error;}
       else{const result=await supabase.from('video_projects').insert(payload).select('id,status,created_at').single();project=result.data;projectError=result.error;}
       if(projectError)throw new Error('Media tersimpan, tetapi proyek gagal disimpan: '+projectError.message);
+      projectSaved = true;
 
       const { data: job, error: jobError } = await supabase.from('render_jobs').insert({
         project_id: project.id,
@@ -712,9 +714,9 @@ function App() {
         setNotice(editingProject ? 'Perubahan berhasil disimpan. Video sedang disiapkan untuk render ulang.' : 'Proyek berhasil dibuat. GitHub Actions sedang menyiapkan proses render video.');
       }
     } catch (error) {
-      if (mediaRows.length) await supabase.from('media_assets').delete().in('id', mediaRows.map(item => item.id));
-      for (const uploaded of uploadedPaths) {
-        await supabase.storage.from(uploaded.bucket).remove([uploaded.path]);
+      if (!projectSaved) {
+        if (mediaRows.length) await supabase.from('media_assets').delete().in('id', mediaRows.map(item => item.id));
+        for (const uploaded of uploadedPaths) await supabase.storage.from(uploaded.bucket).remove([uploaded.path]);
       }
       setNotice(error.message || 'Terjadi kesalahan saat membuat proyek video.');
     } finally {

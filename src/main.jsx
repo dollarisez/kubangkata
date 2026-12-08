@@ -69,6 +69,7 @@ function App() {
   const [renderError, setRenderError] = useState('');
   const [renderDownloadUrl, setRenderDownloadUrl] = useState('');
   const [category, setCategory] = useState('Kehidupan');
+  const [editingProject, setEditingProject] = useState(null);
   const [quote, setQuote] = useState(SAMPLE_QUOTE);
   const [subtitleCorrections, setSubtitleCorrections] = useState('');
   const [typingSpeed, setTypingSpeed] = useState(() => Math.max(25, Math.min(100, Number(readEditorPreference('typingSpeed', 55)) || 55)));
@@ -347,73 +348,42 @@ function App() {
 
   const editProject = async (project) => {
     if (!session?.user?.id || !supabase) return;
-
-    const nextQuote = window.prompt(
-      `EDIT TEKS VIDEO\n\nIni adalah kata-kata utama yang menjadi isi/judul video. Ubah bagian ini jika teks utama ingin diganti.\n\nTeks saat ini:\n${project.quote_text || '(belum ada teks)'}`,
-      project.quote_text || ''
-    );
-    if (nextQuote === null) return;
-    const cleanQuote = nextQuote.trim();
-    if (!cleanQuote || cleanQuote.length > 1000) {
-      setThumbnailNotice('Teks video harus berisi 1–1000 karakter.');
-      return;
-    }
-
-    const nextCategory = window.prompt(
-      'KATEGORI VIDEO\\n\\nKetik salah satu: Kehidupan, Renungan, atau Motivasi.',
-      project.category || 'Kehidupan'
-    );
-    if (nextCategory === null) return;
-
-    const currentCorrections = Object.entries(project.project_settings?.subtitle_corrections || {})
-      .map(([wrong, right]) => `${wrong}=${right}`).join('\\n');
-    const nextCorrections = window.prompt(
-      'KOREKSI SUBTITLE DARI AUDIO\\n\\nBagian ini BUKAN untuk mengganti teks utama. Gunakan hanya jika subtitle hasil pengenalan suara salah dengar.\\n\\nTulis satu koreksi per baris dengan format:\\nkata_salah=kata_yang_benar\\n\\nContoh:\\nbahagya=bahagia\\ncintaku=cintaku\\n\\nBiarkan kosong jika tidak ada koreksi.',
-      currentCorrections
-    );
-    if (nextCorrections === null) return;
-
-    const subtitleMap = Object.fromEntries(nextCorrections.split(/\\r?\\n/)
-      .map(line => {
-        const i = line.indexOf('=');
-        return i > 0 ? [line.slice(0, i).trim().toLocaleLowerCase('id-ID'), line.slice(i + 1).trim()] : null;
-      })
-      .filter(item => item && item[0] && item[1]));
-    const cleanCategory = nextCategory.trim();
-    if (!['Kehidupan', 'Renungan', 'Motivasi'].includes(cleanCategory)) {
-      setThumbnailNotice('Kategori tidak valid. Pilih Kehidupan, Renungan, atau Motivasi.');
-      return;
-    }
-
-    setProjectActionBusy(project.id);
-    setThumbnailNotice('');
+    setProjectActionBusy(project.id); setThumbnailNotice('');
     try {
-      const { data, error } = await supabase.from('video_projects')
-        .update({
-          quote_text: cleanQuote,
-          category: cleanCategory,
-          project_settings: { ...(project.project_settings || {}), subtitle_corrections: subtitleMap },
-          status: 'queued',
-          render_error: null
-        })
-        .eq('id', project.id)
-        .eq('user_id', session.user.id)
-        .select('id')
-        .maybeSingle();
-      if (error || !data) throw new Error(error?.message || 'Video tidak dapat diedit.');
-      const { data: job, error: jobError } = await supabase.from('render_jobs')
-        .insert({ project_id: project.id, user_id: session.user.id, status: 'queued', progress: 0 })
-        .select('id').single();
-      if (jobError) throw new Error('Perubahan tersimpan, tetapi antrean render gagal dibuat: ' + jobError.message);
-      const { error: dispatchError } = await supabase.functions.invoke('dispatch-render', { body: { project_id: project.id, job_id: job.id } });
-      if (dispatchError) throw new Error('Perubahan tersimpan, tetapi worker gagal dipanggil: ' + dispatchError.message);
-      setThumbnailNotice('Perubahan tersimpan. Video sedang dirender ulang.');
-      setHistoryRefresh(value => value + 1);
-    } catch (error) {
-      setThumbnailNotice('Gagal mengedit video: ' + (error.message || 'Kesalahan tidak diketahui.'));
-    } finally {
-      setProjectActionBusy('');
-    }
+      const {data:fullProject,error:projectError}=await supabase.from('video_projects').select('*').eq('id',project.id).eq('user_id',session.user.id).maybeSingle();
+      if(projectError||!fullProject)throw new Error(projectError?.message||'Data proyek tidak ditemukan.');
+      const settings=fullProject.project_settings||{};
+      const sequence=Array.isArray(settings.background_sequence)?[...settings.background_sequence].sort((a,b)=>Number(a.order||0)-Number(b.order||0)):[];
+      const ids=[...new Set([fullProject.music_asset_id,fullProject.background_asset_id,...sequence.map(x=>x.asset_id)].filter(Boolean))];
+      const {data:assets,error:assetsError}=await supabase.from('media_assets').select('id,asset_type,storage_bucket,storage_path,original_name,mime_type,duration_seconds,file_size_bytes').in('id',ids).eq('user_id',session.user.id);
+      if(assetsError)throw assetsError;
+      const byId=new Map((assets||[]).map(x=>[x.id,x]));
+      const toFile=async asset=>{
+        if(!asset)throw new Error('Media sumber tidak ditemukan.');
+        const {data:signed,error}=await supabase.storage.from(asset.storage_bucket).createSignedUrl(asset.storage_path,1800);
+        if(error||!signed?.signedUrl)throw new Error('Gagal membuka '+(asset.original_name||'media')+': '+(error?.message||'URL tidak tersedia.'));
+        const response=await fetch(signed.signedUrl); if(!response.ok)throw new Error('Gagal mengunduh '+(asset.original_name||'media')+'.');
+        const blob=await response.blob(); return new File([blob],asset.original_name||'media',{type:asset.mime_type||blob.type||'application/octet-stream'});
+      };
+      const music=byId.get(fullProject.music_asset_id),musicFile=await toFile(music);
+      const mode=settings.background_mode==='sequence'?'sequence':'loop';
+      let bgFile=null,bgUrl='',bgDuration=null,seq=[];
+      if(mode==='loop'){const bg=byId.get(fullProject.background_asset_id);bgFile=await toFile(bg);bgUrl=URL.createObjectURL(bgFile);bgDuration=Number(bg.duration_seconds)||null;}
+      else{for(const entry of sequence){const asset=byId.get(entry.asset_id),file=await toFile(asset);seq.push({id:crypto.randomUUID(),file,url:URL.createObjectURL(file),duration:Number(entry.duration_seconds||asset?.duration_seconds)||null});}}
+      if(videoUrl)URL.revokeObjectURL(videoUrl);if(audioUrl)URL.revokeObjectURL(audioUrl);
+      setEditingProject(fullProject);setCategory(fullProject.category||'Kehidupan');setQuote(fullProject.quote_text||'');
+      setSubtitleCorrections(Object.entries(settings.subtitle_corrections||{}).map(([a,b])=>a+'='+b).join('\n'));
+      setTypingSpeed(Number(fullProject.typing_speed_ms)||55);setTextSize(Number(fullProject.text_size)||72);
+      setTextColor(['cyan','white','gold'].includes(fullProject.text_color)?fullProject.text_color:'cyan');
+      setTextPosition(['upper','center','lower'].includes(fullProject.text_position)?fullProject.text_position:'center');
+      setVideoMode(mode);setCrossfadeSeconds(Number(settings.crossfade_seconds)||0.5);
+      setVideoFile(bgFile);setVideoUrl(bgUrl);setVideoDuration(bgDuration);setSequenceVideos(seq);
+      setAudioFile(musicFile);setAudioUrl(URL.createObjectURL(musicFile));setAudioDuration(Number(music?.duration_seconds)||null);
+      setVideoError('');setAudioError('');setRenderSubmission(null);setRenderError('');setRenderDownloadUrl('');
+      setNotice('Mode edit aktif. Ubah semua bagian yang diperlukan, lalu klik Simpan & Render Ulang.');
+      setActiveNav('Buat Video');window.setTimeout(()=>document.getElementById('quote-editor')?.scrollIntoView({behavior:'smooth',block:'start'}),80);
+    }catch(error){setThumbnailNotice('Gagal membuka editor video: '+(error.message||'Kesalahan tidak diketahui.'));}
+    finally{setProjectActionBusy('');}
   };
 
   const deleteProject = async (project) => {
@@ -700,23 +670,11 @@ function App() {
         crossfade_seconds: Number(crossfadeSeconds)
       };
 
-      const { data: project, error: projectError } = await supabase.from('video_projects').insert({
-        user_id: userId,
-        category,
-        quote_text: quote.trim(),
-        project_settings: projectSettings,
-        music_asset_id: musicAsset.id,
-        background_asset_id: backgroundAsset.id,
-        typing_speed_ms: typingSpeed,
-        text_size: textSize,
-        text_color: textColor,
-        text_position: textPosition,
-        resolution: '1920x1080',
-        fps: 30,
-        loop_mode: 'seamless_adaptive',
-        status: 'queued'
-      }).select('id, status, created_at').single();
-      if (projectError) throw new Error('Media tersimpan, tetapi proyek gagal dibuat: ' + projectError.message);
+      const payload={user_id:userId,category,quote_text:quote.trim(),project_settings:projectSettings,music_asset_id:musicAsset.id,background_asset_id:backgroundAsset.id,typing_speed_ms:typingSpeed,text_size:textSize,text_color:textColor,text_position:textPosition,resolution:'1920x1080',fps:30,loop_mode:'seamless_adaptive',status:'queued',render_error:null};
+      let project,projectError;
+      if(editingProject?.id){const result=await supabase.from('video_projects').update(payload).eq('id',editingProject.id).eq('user_id',userId).select('id,status,created_at').single();project=result.data;projectError=result.error;}
+      else{const result=await supabase.from('video_projects').insert(payload).select('id,status,created_at').single();project=result.data;projectError=result.error;}
+      if(projectError)throw new Error('Media tersimpan, tetapi proyek gagal disimpan: '+projectError.message);
 
       const { data: job, error: jobError } = await supabase.from('render_jobs').insert({
         project_id: project.id,
@@ -730,6 +688,7 @@ function App() {
       }
 
       setRenderSubmission({ projectId: project.id, jobId: job.id, status: job.status, createdAt: project.created_at });
+      setEditingProject(null);
       setRenderStatus('queued');
       setRenderProgress(0);
       setRenderError('');
@@ -750,7 +709,7 @@ function App() {
         setRenderError(message);
         setNotice(message);
       } else {
-        setNotice('Proyek berhasil dibuat. GitHub Actions sedang menyiapkan proses render video.');
+        setNotice(editingProject ? 'Perubahan berhasil disimpan. Video sedang disiapkan untuk render ulang.' : 'Proyek berhasil dibuat. GitHub Actions sedang menyiapkan proses render video.');
       }
     } catch (error) {
       if (mediaRows.length) await supabase.from('media_assets').delete().in('id', mediaRows.map(item => item.id));
@@ -891,6 +850,7 @@ function App() {
 
           <div className={`workspace-grid ${activeNav !== "Buat Video" ? "history-mode-hidden" : ""}`}>
             <section className="editor-column">
+              {editingProject && <div className="inline-notice" style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:12}}><span><strong>EDIT VIDEO</strong> · {editingProject.quote_text || 'Video tanpa judul'}</span><button type="button" className="button-secondary" onClick={() => { stopPreview(); setEditingProject(null); setQuote(''); setCategory('Kehidupan'); setVideoFile(null); setVideoUrl(''); setVideoDuration(null); setSequenceVideos([]); setAudioFile(null); setAudioUrl(''); setAudioDuration(null); setSubtitleCorrections(''); setNotice('Mode edit dibatalkan.'); }}>Batal Edit</button></div>}
               <div className="panel" id="video-category">
                 <div className="panel-heading"><div className="step-number">01</div><div><h2>Kategori video</h2><p>Pilih kategori untuk mengelompokkan hasil video.</p></div></div>
                 <label className="field-label">KATEGORI KONTEN</label>
@@ -948,7 +908,7 @@ function App() {
                 <div className="render-action-row">
                   <div><strong>Siap membuat video?</strong><span>{videoMode === 'loop' ? 'Satu video akan di-loop sampai musik selesai.' : 'Klip disusun sesuai urutan, crossfade lembut, tanpa loop. Durasi akhir mengikuti musik.'}</span></div>
                   <button className="button-primary render-button" onClick={createVideoProject} disabled={renderSubmitting || !session}>
-                    <Clapperboard size={16}/>{renderSubmitting ? 'Mengunggah & membuat…' : 'Buat Video'}
+                    <Clapperboard size={16}/>{renderSubmitting ? (editingProject ? 'Menyimpan & render ulang…' : 'Mengunggah & membuat…') : editingProject ? 'Simpan & Render Ulang' : 'Buat Video'}
                   </button>
                 </div>
                 {!session && <div className="render-hint">Masuk ke akun untuk mengunggah media dan membuat proyek video.</div>}
@@ -1037,6 +997,7 @@ function App() {
                     {item.thumbnail_usage && <span title="Pemakaian token AI untuk thumbnail terakhir">AI Thumbnail: {Number(item.thumbnail_usage.total_tokens || 0).toLocaleString('id-ID')} token · US${Number(item.thumbnail_cost_usd || 0).toFixed(6)}</span>}
                     {(item.render_error || item.linkError) && <span className="video-result-error">{item.render_error || item.linkError}</span>}
 
+                    <button type="button" className="button-secondary" onClick={() => editProject(item)} disabled={projectActionBusy === item.id} style={{marginTop:10,width:'100%'}}><Pencil size={14}/>{projectActionBusy === item.id ? 'Membuka editor…' : 'Edit Video'}</button>
                   </div>
                 </article>)}</div>}
           </section>}

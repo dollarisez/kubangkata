@@ -825,6 +825,9 @@ function App() {
   const resetProject = () => {
     stopPreview();
     setQuote('');
+    setSubtitleCues([]);
+    setSubtitleCorrections('');
+    setEditingProject(null);
     setNotice('Proyek baru siap. Masukkan satu kata-kata bijak.');
   };
 

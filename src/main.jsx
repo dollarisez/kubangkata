@@ -79,6 +79,7 @@ function App() {
   const [videoMode, setVideoMode] = useState('loop');
   const [sequenceVideos, setSequenceVideos] = useState([]);
   const [crossfadeSeconds, setCrossfadeSeconds] = useState(0.5);
+  const [previewSequenceIndex, setPreviewSequenceIndex] = useState(0);
   const [audioFile, setAudioFile] = useState(null);
   const [videoUrl, setVideoUrl] = useState('');
   const [audioUrl, setAudioUrl] = useState('');
@@ -497,6 +498,14 @@ function App() {
   const canPreview = quote.trim().length > 0 && (videoMode === 'loop' ? Boolean(videoUrl) : sequenceVideos.length > 0) && Boolean(audioUrl);
 
   useEffect(() => {
+    if (!playing || videoMode !== 'sequence' || !sequenceVideos.length) return;
+    const video = videoRef.current;
+    if (!video) return;
+    video.currentTime = 0;
+    video.play().catch(() => {});
+  }, [previewSequenceIndex, playing, videoMode, sequenceVideos.length]);
+
+  useEffect(() => {
     if (!playing || !quote) return;
     let index = 0;
     setTyped('');
@@ -568,6 +577,7 @@ function App() {
     setNotice('');
     setTyped('');
     setPlaying(true);
+    if (videoMode === 'sequence') setPreviewSequenceIndex(0);
     if (videoRef.current) { videoRef.current.currentTime = 0; videoRef.current.loop = videoMode === 'loop'; videoRef.current.play().catch(() => {}); }
     if (audioRef.current) { audioRef.current.currentTime = 0; await audioRef.current.play().catch(() => {}); }
   };
@@ -954,7 +964,7 @@ function App() {
                 <div className="preview-header"><div><span className="eyebrow">LIVE PREVIEW</span><h2>Tampilan video</h2></div><span className="ratio-badge">9:16</span></div>
                 <div className="phone-stage">
                   <div className="phone-frame">
-                    {(videoUrl || sequenceVideos[0]?.url) ? <video ref={videoRef} className="preview-video" src={videoMode === 'loop' ? videoUrl : sequenceVideos[0]?.url} muted playsInline loop={videoMode === 'loop'} onEnded={() => {}} /> : <div className="preview-placeholder"><div className="placeholder-orb"><Video size={25}/></div><strong>Preview video Anda</strong><span>Unggah video MP4 untuk melihat latar.</span></div>}
+                    {(videoUrl || sequenceVideos[0]?.url) ? <video ref={videoRef} className="preview-video" src={videoMode === 'loop' ? videoUrl : sequenceVideos[previewSequenceIndex]?.url} muted playsInline loop={videoMode === 'loop'} onEnded={() => { if (videoMode === 'sequence' && previewSequenceIndex < sequenceVideos.length - 1) setPreviewSequenceIndex(index => index + 1); }} /> : <div className="preview-placeholder"><div className="placeholder-orb"><Video size={25}/></div><strong>Preview video Anda</strong><span>Unggah video MP4 untuk melihat latar.</span></div>}
                     <div className="video-vignette"/>
                     <div className="quote-overlay" style={{position:'absolute',left:0,right:0,top:textPosition==='upper'?'34%':textPosition==='lower'?'64%':'54%',transform:'translateY(-50%)'}}>
                       <div className="quote-category">{category.toUpperCase()}</div>

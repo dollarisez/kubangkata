@@ -76,6 +76,9 @@ function App() {
   const [textColor, setTextColor] = useState(() => ['cyan','white','gold'].includes(readEditorPreference('textColor','cyan')) ? readEditorPreference('textColor','cyan') : 'cyan');
   const [textPosition, setTextPosition] = useState(() => ['upper','center','lower'].includes(readEditorPreference('textPosition','center')) ? readEditorPreference('textPosition','center') : 'center');
   const [videoFile, setVideoFile] = useState(null);
+  const [videoMode, setVideoMode] = useState('loop');
+  const [sequenceVideos, setSequenceVideos] = useState([]);
+  const [crossfadeSeconds, setCrossfadeSeconds] = useState(0.5);
   const [audioFile, setAudioFile] = useState(null);
   const [videoUrl, setVideoUrl] = useState('');
   const [audioUrl, setAudioUrl] = useState('');
@@ -89,6 +92,8 @@ function App() {
   const videoRef = useRef(null);
   const audioRef = useRef(null);
   const videoInputRef = useRef(null);
+  const sequenceInputRef = useRef(null);
+  const sequenceDragIndex = useRef(null);
   const audioInputRef = useRef(null);
   const thumbnailInputRef = useRef(null);
 
@@ -483,9 +488,13 @@ function App() {
     finally { setThumbnailBusy(''); setThumbnailUploadProject(null); }
   };
   const quoteWords = useMemo(() => quote.trim().length, [quote]);
-  const audioValid = audioDuration !== null && audioDuration >= 40 && audioDuration <= 60;
+  const audioValid = audioDuration !== null && Number.isFinite(audioDuration) && audioDuration > 0;
   const videoValid = videoDuration !== null && videoDuration >= 6.5 && videoDuration <= 9;
-  const canPreview = quote.trim().length > 0 && videoUrl && audioUrl;
+  const sequenceFadeDurations = sequenceVideos.slice(1).map((item, index) => Math.min(crossfadeSeconds, (sequenceVideos[index]?.duration || 0) / 5, (item.duration || 0) / 5));
+  const sequenceEffectiveDuration = sequenceVideos.reduce((sum, item) => sum + (item.duration || 0), 0) - sequenceFadeDurations.reduce((sum, fade) => sum + fade, 0);
+  const sequenceReady = sequenceVideos.length > 0 && sequenceVideos.every(item => Number.isFinite(item.duration) && item.duration > 0) && sequenceEffectiveDuration >= (audioDuration || Infinity);
+  const activeVideoReady = videoMode === 'loop' ? Boolean(videoFile && videoValid) : sequenceReady;
+  const canPreview = quote.trim().length > 0 && (videoMode === 'loop' ? Boolean(videoUrl) : sequenceVideos.length > 0) && Boolean(audioUrl);
 
   useEffect(() => {
     if (!playing || !quote) return;
@@ -512,6 +521,38 @@ function App() {
     setVideoFile(file); setVideoUrl(url); setVideoDuration(null); setVideoError('');
   };
 
+  const addSequenceVideos = (files) => {
+    const accepted = Array.from(files || []).filter(file => file.type === 'video/mp4' || file.name.toLowerCase().endsWith('.mp4'));
+    const rejected = Array.from(files || []).length - accepted.length;
+    if (rejected) setVideoError(`${rejected} file dilewati. Format video harus MP4.`);
+    if (!accepted.length) return;
+    const additions = accepted.map(file => ({ id: crypto.randomUUID(), file, url: URL.createObjectURL(file), duration: null }));
+    setSequenceVideos(current => [...current, ...additions]);
+    setVideoError('');
+  };
+
+  const updateSequenceDuration = (id, duration) => {
+    setSequenceVideos(current => current.map(item => item.id === id ? { ...item, duration } : item));
+  };
+
+  const removeSequenceVideo = (id) => {
+    setSequenceVideos(current => {
+      const removed = current.find(item => item.id === id);
+      if (removed?.url) URL.revokeObjectURL(removed.url);
+      return current.filter(item => item.id !== id);
+    });
+  };
+
+  const moveSequenceVideo = (from, to) => {
+    if (from === null || from === undefined || to < 0 || to >= sequenceVideos.length || from === to) return;
+    setSequenceVideos(current => {
+      const next = [...current];
+      const [item] = next.splice(from, 1);
+      next.splice(to, 0, item);
+      return next;
+    });
+  };
+
   const handleAudio = (file) => {
     if (!file) return;
     if (!file.name.toLowerCase().endsWith('.mp3') && file.type !== 'audio/mpeg') { setAudioError('Format harus MP3.'); return; }
@@ -522,12 +563,12 @@ function App() {
 
   const startPreview = async () => {
     if (!canPreview) { setNotice('Lengkapi kata-kata, video MP4, dan musik MP3 terlebih dahulu.'); return; }
-    if (!audioValid) { setNotice('Durasi musik harus 40–60 detik.'); return; }
-    if (!videoValid) { setNotice('Durasi video latar harus sekitar 7–8 detik (toleransi 6,5–9 detik).'); return; }
+    if (!audioValid) { setNotice('Pilih musik MP3 dan tunggu durasinya terbaca.'); return; }
+    if (!activeVideoReady) { setNotice(videoMode === 'loop' ? 'Durasi video tunggal harus 6,5–9 detik.' : 'Total durasi video berurutan belum cukup untuk menutup musik. Tambahkan klip.'); return; }
     setNotice('');
     setTyped('');
     setPlaying(true);
-    if (videoRef.current) { videoRef.current.currentTime = 0; videoRef.current.loop = true; videoRef.current.play().catch(() => {}); }
+    if (videoRef.current) { videoRef.current.currentTime = 0; videoRef.current.loop = videoMode === 'loop'; videoRef.current.play().catch(() => {}); }
     if (audioRef.current) { audioRef.current.currentTime = 0; await audioRef.current.play().catch(() => {}); }
   };
 
@@ -538,11 +579,20 @@ function App() {
       return;
     }
     if (!quote.trim()) { setNotice('Tulis atau pilih kata-kata terlebih dahulu.'); return; }
-    if (!videoFile || !audioFile) { setNotice('Pilih video MP4 dan musik MP3 terlebih dahulu.'); return; }
-    if (!audioValid) { setNotice('Durasi musik harus 40–60 detik.'); return; }
-    if (!videoValid) { setNotice('Durasi video latar harus 6,5–9 detik.'); return; }
+    if (!audioFile || !audioValid) { setNotice('Pilih musik MP3 dan tunggu durasinya terbaca.'); return; }
+    const selectedVideos = videoMode === 'loop'
+      ? (videoFile && videoValid ? [{ id: 'loop-background', file: videoFile, duration: videoDuration }] : [])
+      : sequenceVideos;
+    if (!selectedVideos.length) { setNotice('Pilih minimal satu video latar.'); return; }
+    if (videoMode === 'sequence' && !sequenceReady) {
+      setNotice(sequenceVideos.some(item => !item.duration)
+        ? 'Tunggu sampai durasi semua video terbaca.'
+        : 'Total durasi video latar masih kurang dari durasi musik. Tambahkan video lagi.');
+      return;
+    }
     if (audioFile.size > 30 * 1024 * 1024) { setNotice('Ukuran MP3 maksimal 30 MB.'); return; }
-    if (videoFile.size > 100 * 1024 * 1024) { setNotice('Ukuran video MP4 maksimal 100 MB.'); return; }
+    const oversized = selectedVideos.find(item => item.file.size > 100 * 1024 * 1024);
+    if (oversized) { setNotice('Ukuran setiap video MP4 maksimal 100 MB: ' + oversized.file.name); return; }
 
     setRenderSubmitting(true);
     setNotice('');
@@ -551,9 +601,7 @@ function App() {
     const userId = session.user.id;
     const safeName = (name) => name.toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '').slice(-90) || 'media';
     const audioPath = `${userId}/${crypto.randomUUID()}-${safeName(audioFile.name)}`;
-    const videoPath = `${userId}/${crypto.randomUUID()}-${safeName(videoFile.name)}`;
-    let audioUploaded = false;
-    let videoUploaded = false;
+    const uploadedPaths = [];
     let mediaRows = [];
 
     try {
@@ -561,37 +609,52 @@ function App() {
         cacheControl: '3600', upsert: false, contentType: 'audio/mpeg'
       });
       if (audioUploadError) throw new Error('Gagal mengunggah MP3: ' + audioUploadError.message);
-      audioUploaded = true;
+      uploadedPaths.push({ bucket: 'source-audio', path: audioPath });
 
-      const { error: videoUploadError } = await supabase.storage.from('source-video').upload(videoPath, videoFile, {
-        cacheControl: '3600', upsert: false, contentType: 'video/mp4'
-      });
-      if (videoUploadError) throw new Error('Gagal mengunggah MP4: ' + videoUploadError.message);
-      videoUploaded = true;
+      const { data: musicAsset, error: musicAssetError } = await supabase.from('media_assets').insert({
+        user_id: userId, asset_type: 'music', storage_bucket: 'source-audio',
+        storage_path: audioPath, original_name: audioFile.name, mime_type: 'audio/mpeg',
+        duration_seconds: Number(audioDuration.toFixed(3)), file_size_bytes: audioFile.size
+      }).select('id, asset_type').single();
+      if (musicAssetError) throw new Error('Musik sudah diunggah, tetapi data media gagal disimpan: ' + musicAssetError.message);
+      mediaRows.push(musicAsset);
 
-      const { data: assets, error: assetsError } = await supabase.from('media_assets').insert([
-        {
-          user_id: userId, asset_type: 'music', storage_bucket: 'source-audio',
-          storage_path: audioPath, original_name: audioFile.name, mime_type: 'audio/mpeg',
-          duration_seconds: Number(audioDuration.toFixed(3)), file_size_bytes: audioFile.size
-        },
-        {
+      const backgroundAssets = [];
+      for (let index = 0; index < selectedVideos.length; index += 1) {
+        const item = selectedVideos[index];
+        const path = `${userId}/${crypto.randomUUID()}-${safeName(item.file.name)}`;
+        const { error: uploadError } = await supabase.storage.from('source-video').upload(path, item.file, {
+          cacheControl: '3600', upsert: false, contentType: 'video/mp4'
+        });
+        if (uploadError) throw new Error(`Gagal mengunggah video latar ${index + 1}: ${uploadError.message}`);
+        uploadedPaths.push({ bucket: 'source-video', path });
+        const { data: asset, error: assetError } = await supabase.from('media_assets').insert({
           user_id: userId, asset_type: 'background', storage_bucket: 'source-video',
-          storage_path: videoPath, original_name: videoFile.name, mime_type: 'video/mp4',
-          duration_seconds: Number(videoDuration.toFixed(3)), file_size_bytes: videoFile.size
-        }
-      ]).select('id, asset_type');
-      if (assetsError) throw new Error('Media sudah diunggah, tetapi gagal menyimpan data media: ' + assetsError.message);
-      mediaRows = assets || [];
-      const musicAsset = mediaRows.find(item => item.asset_type === 'music');
-      const backgroundAsset = mediaRows.find(item => item.asset_type === 'background');
-      if (!musicAsset || !backgroundAsset) throw new Error('Data media tidak lengkap setelah diunggah.');
+          storage_path: path, original_name: item.file.name, mime_type: 'video/mp4',
+          duration_seconds: Number(item.duration.toFixed(3)), file_size_bytes: item.file.size
+        }).select('id, asset_type, original_name').single();
+        if (assetError) throw new Error(`Video latar ${index + 1} sudah diunggah, tetapi data media gagal disimpan: ${assetError.message}`);
+        mediaRows.push(asset);
+        backgroundAssets.push({ ...asset, duration_seconds: Number(item.duration.toFixed(3)), order: index });
+      }
+
+      const backgroundAsset = backgroundAssets[0];
+      const subtitleCorrectionsMap = Object.fromEntries(subtitleCorrections.split(/\\r?\\n/).map(line => {
+        const i = line.indexOf('=');
+        return i > 0 ? [line.slice(0, i).trim().toLocaleLowerCase('id-ID'), line.slice(i + 1).trim()] : null;
+      }).filter(item => item && item[0] && item[1]));
+      const projectSettings = {
+        subtitle_corrections: subtitleCorrectionsMap,
+        background_mode: videoMode,
+        background_sequence: backgroundAssets.map(item => ({ asset_id: item.id, order: item.order, duration_seconds: item.duration_seconds })),
+        crossfade_seconds: Number(crossfadeSeconds)
+      };
 
       const { data: project, error: projectError } = await supabase.from('video_projects').insert({
         user_id: userId,
         category,
         quote_text: quote.trim(),
-        project_settings: { subtitle_corrections: Object.fromEntries(subtitleCorrections.split(/\r?\n/).map(line => { const i = line.indexOf('='); return i > 0 ? [line.slice(0, i).trim().toLocaleLowerCase('id-ID'), line.slice(i + 1).trim()] : null; }).filter(item => item && item[0] && item[1])) },
+        project_settings: projectSettings,
         music_asset_id: musicAsset.id,
         background_asset_id: backgroundAsset.id,
         typing_speed_ms: typingSpeed,
@@ -640,17 +703,15 @@ function App() {
         setNotice('Proyek berhasil dibuat. GitHub Actions sedang menyiapkan proses render video.');
       }
     } catch (error) {
-      if (mediaRows.length) {
-        await supabase.from('media_assets').delete().in('id', mediaRows.map(item => item.id));
+      if (mediaRows.length) await supabase.from('media_assets').delete().in('id', mediaRows.map(item => item.id));
+      for (const uploaded of uploadedPaths) {
+        await supabase.storage.from(uploaded.bucket).remove([uploaded.path]);
       }
-      if (audioUploaded) await supabase.storage.from('source-audio').remove([audioPath]);
-      if (videoUploaded) await supabase.storage.from('source-video').remove([videoPath]);
       setNotice(error.message || 'Terjadi kesalahan saat membuat proyek video.');
     } finally {
       setRenderSubmitting(false);
     }
   };
-
   const stopPreview = () => {
     setPlaying(false);
     if (videoRef.current) videoRef.current.pause();
@@ -774,7 +835,7 @@ function App() {
           </section>}
           <div className={'stats-row ' + (activeNav !== 'Buat Video' ? 'history-mode-hidden' : '')}>
             <div className="stat-card"><div className="stat-icon purple"><Clapperboard size={17}/></div><div><span>FORMAT OUTPUT</span><strong>Shorts 9:16</strong></div></div>
-            <div className="stat-card"><div className="stat-icon blue"><Clock3 size={17}/></div><div><span>DURASI MUSIK</span><strong>40–60 detik</strong></div></div>
+            <div className="stat-card"><div className="stat-icon blue"><Clock3 size={17}/></div><div><span>DURASI MUSIK</span><strong>Mengikuti MP3</strong></div></div>
             <div className="stat-card"><div className="stat-icon amber"><AudioLines size={17}/></div><div><span>EFEK TULISAN</span><strong>Typewriter</strong></div></div>
           </div>
 
@@ -793,16 +854,36 @@ function App() {
                 <div className="panel-heading"><div className="step-number">02</div><div><h2>Media & musik</h2><p>Unggah aset yang akan dirangkai.</p></div><span className="panel-tag">MP3 + MP4</span></div>
                 <div className="upload-grid">
                   <div className="upload-block">
-                    <div className="upload-title"><div className="upload-icon video"><FileVideo size={17}/></div><div><strong>Video latar</strong><span>MP4 · sekitar 7–8 detik</span></div></div>
-                    <input ref={videoInputRef} type="file" accept="video/mp4,video/*" hidden onChange={e => handleVideo(e.target.files?.[0])}/>
-                    <button className={`dropzone ${videoFile ? 'has-file' : ''}`} onClick={() => videoInputRef.current?.click()}>
-                      {videoFile ? <><CheckCircle2 size={20}/><strong>{videoFile.name}</strong><span>{videoDuration ? `${videoDuration.toFixed(1)} detik` : 'Memeriksa durasi…'}</span></> : <><Upload size={20}/><strong>Pilih video MP4</strong><span>atau klik untuk menelusuri file</span></>}
-                    </button>
-                    {videoError && <div className="validation error"><AlertCircle size={13}/>{videoError}</div>}
-                    {videoDuration !== null && <div className={`validation ${videoValid ? 'success' : 'error'}`}>{videoValid ? <CheckCircle2 size={13}/> : <AlertCircle size={13}/>}Durasi {videoDuration.toFixed(1)} detik {videoValid ? 'sesuai' : 'di luar rentang yang disarankan'}</div>}
+                    <div className="upload-title"><div className="upload-icon video"><FileVideo size={17}/></div><div><strong>Video latar</strong><span>Pilih satu video loop atau susun beberapa video tanpa pengulangan</span></div></div>
+                    <div className="video-mode-switch" style={{display:'flex',gap:8,marginBottom:12,flexWrap:'wrap'}}>
+                      <button type="button" className={videoMode === 'loop' ? 'button-primary' : 'button-secondary'} onClick={() => setVideoMode('loop')}>1 video (loop)</button>
+                      <button type="button" className={videoMode === 'sequence' ? 'button-primary' : 'button-secondary'} onClick={() => setVideoMode('sequence')}>Banyak video (urutan)</button>
+                    </div>
+                    {videoMode === 'loop' ? <>
+                      <input ref={videoInputRef} type="file" accept="video/mp4,video/*" hidden onChange={e => handleVideo(e.target.files?.[0])}/>
+                      <button className={`dropzone ${videoFile ? 'has-file' : ''}`} onClick={() => videoInputRef.current?.click()}>
+                        {videoFile ? <><CheckCircle2 size={20}/><strong>{videoFile.name}</strong><span>{videoDuration ? `${videoDuration.toFixed(1)} detik` : 'Memeriksa durasi…'}</span></> : <><Upload size={20}/><strong>Pilih satu video MP4</strong><span>Video ini akan di-loop sampai musik selesai</span></>}
+                      </button>
+                      {videoError && <div className="validation error"><AlertCircle size={13}/>{videoError}</div>}
+                      {videoDuration !== null && <div className={`validation ${videoValid ? 'success' : 'error'}`}>{videoValid ? <CheckCircle2 size={13}/> : <AlertCircle size={13}/>}Durasi {videoDuration.toFixed(1)} detik {videoValid ? 'sesuai' : 'video loop harus 6,5–9 detik'}</div>}
+                    </> : <>
+                      <input ref={sequenceInputRef} type="file" accept="video/mp4,video/*" multiple hidden onChange={e => { addSequenceVideos(e.target.files); e.target.value = ''; }}/>
+                      <button type="button" className="dropzone" onClick={() => sequenceInputRef.current?.click()}><Upload size={20}/><strong>Tambah video MP4</strong><span>Jumlah bebas · pilih banyak file sekaligus</span></button>
+                      <div style={{fontSize:12,color:'var(--muted)',margin:'10px 0'}}>Geser baris untuk mengatur urutan. Video tidak akan di-loop.</div>
+                      {sequenceVideos.length > 0 && <div className="sequence-video-list" style={{display:'grid',gap:8,marginTop:10}}>
+                        {sequenceVideos.map((item,index) => <div key={item.id} draggable onDragStart={() => { sequenceDragIndex.current = index; }} onDragOver={e => e.preventDefault()} onDrop={() => { moveSequenceVideo(sequenceDragIndex.current,index); sequenceDragIndex.current = null; }} style={{display:'flex',alignItems:'center',gap:10,padding:10,border:'1px solid var(--border)',borderRadius:12,background:'var(--panel-soft, rgba(255,255,255,.03))',cursor:'grab'}}>
+                          <span style={{fontWeight:700,minWidth:24}}>{String(index+1).padStart(2,'0')}</span>
+                          <video src={item.url} muted playsInline preload="metadata" onLoadedMetadata={e => updateSequenceDuration(item.id,e.currentTarget.duration)} style={{width:64,height:76,objectFit:'cover',borderRadius:7,background:'#111'}}/>
+                          <div style={{minWidth:0,flex:1}}><strong style={{display:'block',fontSize:12,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{item.file.name}</strong><span style={{fontSize:11,color:'var(--muted)'}}>{item.duration ? formatTime(item.duration) : 'Membaca durasi…'}</span></div>
+                          <button type="button" className="icon-button" title="Hapus video" onClick={() => removeSequenceVideo(item.id)}><Trash2 size={15}/></button>
+                        </div>)}
+                      </div>}
+                      <div style={{display:'flex',alignItems:'center',gap:10,marginTop:14,flexWrap:'wrap'}}><label className="field-label" style={{margin:0}}>TRANSISI</label><select value={crossfadeSeconds} onChange={e => setCrossfadeSeconds(Number(e.target.value))} style={{maxWidth:150}}><option value="0.3">Crossfade 0,3 detik</option><option value="0.5">Crossfade 0,5 detik</option><option value="1">Crossfade 1 detik</option></select></div>
+                      {sequenceVideos.length > 0 && sequenceVideos.every(item => item.duration) && <div className={`validation ${sequenceReady ? 'success' : 'error'}`}>{sequenceReady ? <CheckCircle2 size={13}/> : <AlertCircle size={13}/>}Total efektif {formatTime(sequenceEffectiveDuration)} · musik {audioDuration ? formatTime(audioDuration) : 'belum terbaca'}{sequenceReady ? ' · cukup' : ' · tambahkan video sampai durasi mencukupi'}</div>}
+                    </>}
                   </div>
                   <div className="upload-block">
-                    <div className="upload-title"><div className="upload-icon audio"><FileAudio size={17}/></div><div><strong>Musik latar</strong><span>MP3 · 40–60 detik</span></div></div>
+                    <div className="upload-title"><div className="upload-icon audio"><FileAudio size={17}/></div><div><strong>Musik latar</strong><span>MP3 · durasi bebas, menentukan durasi akhir video</span></div></div>
                     <input ref={audioInputRef} type="file" accept="audio/mpeg,audio/mp3,audio/*" hidden onChange={e => handleAudio(e.target.files?.[0])}/>
                     <button className={`dropzone ${audioFile ? 'has-file' : ''}`} onClick={() => audioInputRef.current?.click()}>
                       {audioFile ? <><CheckCircle2 size={20}/><strong>{audioFile.name}</strong><span>{audioDuration ? formatTime(audioDuration) : 'Memeriksa durasi…'}</span></> : <><Upload size={20}/><strong>Pilih musik MP3</strong><span>atau klik untuk menelusuri file</span></>}
@@ -814,7 +895,7 @@ function App() {
                 {videoUrl && <video className="hidden-probe" src={videoUrl} muted playsInline onLoadedMetadata={e => setVideoDuration(e.currentTarget.duration)} />}
                 {audioUrl && <audio ref={audioRef} className="hidden-probe" src={audioUrl} onLoadedMetadata={e => setAudioDuration(e.currentTarget.duration)} onEnded={() => { setPlaying(false); if (videoRef.current) videoRef.current.pause(); }} />}
                 <div className="render-action-row">
-                  <div><strong>Siap membuat video?</strong><span>MP3 menentukan durasi akhir. Video latar akan diulang oleh mesin render.</span></div>
+                  <div><strong>Siap membuat video?</strong><span>{videoMode === 'loop' ? 'Satu video akan di-loop sampai musik selesai.' : 'Klip disusun sesuai urutan, crossfade lembut, tanpa loop. Durasi akhir mengikuti musik.'}</span></div>
                   <button className="button-primary render-button" onClick={createVideoProject} disabled={renderSubmitting || !session}>
                     <Clapperboard size={16}/>{renderSubmitting ? 'Mengunggah & membuat…' : 'Buat Video'}
                   </button>
@@ -873,7 +954,7 @@ function App() {
                 <div className="preview-header"><div><span className="eyebrow">LIVE PREVIEW</span><h2>Tampilan video</h2></div><span className="ratio-badge">9:16</span></div>
                 <div className="phone-stage">
                   <div className="phone-frame">
-                    {videoUrl ? <video ref={videoRef} className="preview-video" src={videoUrl} muted playsInline loop onEnded={() => {}} /> : <div className="preview-placeholder"><div className="placeholder-orb"><Video size={25}/></div><strong>Preview video Anda</strong><span>Unggah video MP4 untuk melihat latar.</span></div>}
+                    {(videoUrl || sequenceVideos[0]?.url) ? <video ref={videoRef} className="preview-video" src={videoMode === 'loop' ? videoUrl : sequenceVideos[0]?.url} muted playsInline loop={videoMode === 'loop'} onEnded={() => {}} /> : <div className="preview-placeholder"><div className="placeholder-orb"><Video size={25}/></div><strong>Preview video Anda</strong><span>Unggah video MP4 untuk melihat latar.</span></div>}
                     <div className="video-vignette"/>
                     <div className="quote-overlay" style={{position:'absolute',left:0,right:0,top:textPosition==='upper'?'34%':textPosition==='lower'?'64%':'54%',transform:'translateY(-50%)'}}>
                       <div className="quote-category">{category.toUpperCase()}</div>

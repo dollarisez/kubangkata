@@ -297,49 +297,72 @@ def make_subtitle_srt(music_path, duration, project, folder):
 
 
 
-def render_video(project, music_asset, background_asset, music_path, background_path, output_path, workdir, job_id):
+def render_video(project, music_asset, background_asset, music_path, background_path, output_path, workdir, job_id, background_paths=None, background_durations=None):
     duration = probe_duration(music_path)
-    clip_duration = probe_duration(background_path)
-    if not 40 <= duration <= 60:
-        raise RuntimeError(f"Durasi musik {duration:.1f} detik di luar rentang 40–60 detik.")
-    if not 6.5 <= clip_duration <= 9.0:
-        raise RuntimeError(f"Durasi video latar {clip_duration:.1f} detik di luar rentang 6,5–9 detik.")
+    settings = project.get("project_settings") or {}
+    mode = settings.get("background_mode") or "loop"
+
+    if mode == "sequence":
+        paths = list(background_paths or [background_path])
+        clip_durations = list(background_durations or [probe_duration(path) for path in paths])
+        if not paths or len(paths) != len(clip_durations):
+            raise RuntimeError("Daftar video latar berurutan tidak lengkap.")
+        requested_fade = max(0.0, min(1.0, float(settings.get("crossfade_seconds") or 0.5)))
+        fades = [min(requested_fade, clip_durations[index - 1] / 5, clip_durations[index] / 5) for index in range(1, len(paths))]
+        effective_duration = sum(clip_durations) - sum(fades)
+        if effective_duration + 0.05 < duration:
+            raise RuntimeError(
+                f"Durasi video berurutan hanya {effective_duration:.2f} detik, "
+                f"sedangkan musik {duration:.2f} detik. Tambahkan video latar."
+            )
+        segments = len(paths)
+        segment_durations = clip_durations
+        crossfades = fades
+    else:
+        clip_duration = probe_duration(background_path)
+        if not 6.5 <= clip_duration <= 9.0:
+            raise RuntimeError(f"Durasi video latar mode loop {clip_duration:.1f} detik harus 6,5–9 detik.")
+        crossfade = min(CROSSFADE_SECONDS, clip_duration / 5)
+        step = clip_duration - crossfade
+        segments = max(1, math.ceil(max(0, duration - clip_duration) / step) + 1)
+        paths = [background_path] * segments
+        segment_durations = [clip_duration] * segments
+        crossfades = [crossfade] * max(0, segments - 1)
 
     speed = int(project.get("typing_speed_ms") or 55)
     quote = project["quote_text"].strip()
     if not quote:
         raise RuntimeError("Teks kutipan kosong.")
-    # Ensure the complete quote is revealed before the music ends.
     speed = min(speed, max(18, int(duration * 1000 / len(quote))))
 
-    crossfade = min(CROSSFADE_SECONDS, clip_duration / 5)
-    step = clip_duration - crossfade
-    segments = max(1, math.ceil(max(0, duration - clip_duration) / step) + 1)
     overlay_list = make_typewriter_sequence(quote, speed, duration, workdir, project)
     subtitle_srt = make_subtitle_srt(music_path, duration, project, workdir)
 
     command = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-nostats", "-progress", "pipe:1", "-y"]
-    for _ in range(segments):
-        command += ["-i", background_path]
+    for path in paths:
+        command += ["-i", str(path)]
     music_index = segments
     overlay_index = segments + 1
-    command += ["-i", music_path, "-f", "concat", "-safe", "0", "-i", str(overlay_list)]
+    command += ["-i", str(music_path), "-f", "concat", "-safe", "0", "-i", str(overlay_list)]
 
     filters = []
-    for index in range(segments):
+    for index, clip_duration in enumerate(segment_durations):
         filters.append(
-            f"[{index}:v]settb=AVTB,setpts=PTS-STARTPTS,"
+            f"[{index}:v]trim=duration={clip_duration:.4f},settb=AVTB,setpts=PTS-STARTPTS,"
             f"scale={WIDTH}:{HEIGHT}:force_original_aspect_ratio=increase,"
             f"crop={WIDTH}:{HEIGHT},fps={FPS},format=yuv420p[v{index}]"
         )
     previous = "v0"
+    elapsed = segment_durations[0]
     for index in range(1, segments):
         output_label = f"x{index}"
-        offset = index * step
+        fade = crossfades[index - 1]
+        offset = elapsed - sum(crossfades[:index])
         filters.append(
-            f"[{previous}][v{index}]xfade=transition=fade:duration={crossfade:.4f}:offset={offset:.4f}[{output_label}]"
+            f"[{previous}][v{index}]xfade=transition=fade:duration={fade:.4f}:offset={offset:.4f}[{output_label}]"
         )
         previous = output_label
+        elapsed += segment_durations[index]
     if subtitle_srt:
         subtitle_path = str(subtitle_srt).replace("\\", "/").replace(":", "\\:")
         filters.append(f"[{previous}]trim=duration={duration:.3f},setpts=PTS-STARTPTS,subtitles='{subtitle_path}':force_style='FontName=DejaVu Sans,FontSize=18,PrimaryColour=&H00FFFFFF,OutlineColour=&H80000000,BorderStyle=3,Outline=1,Shadow=0,Alignment=2,MarginV=190'[background]")
@@ -355,8 +378,6 @@ def render_video(project, music_asset, background_asset, music_path, background_
         "-filter_complex", ";".join(filters),
         "-map", "[vout]", "-map", f"{music_index}:a:0",
         "-t", f"{duration:.3f}",
-        # Keep output comfortably below the current Supabase upload ceiling.
-        # 2 Mbps video + 192 kbps audio is about 16.5 MB for a 60-second Short.
         "-c:v", "libx264", "-preset", "veryfast",
         "-b:v", "2000k", "-maxrate", "2400k", "-bufsize", "4800k",
         "-pix_fmt", "yuv420p", "-r", str(FPS),
@@ -382,7 +403,6 @@ def render_video(project, music_asset, background_asset, music_path, background_
         raise RuntimeError(f"FFmpeg gagal (kode {return_code}): {stderr[-2500:]}")
     return duration
 
-
 def process_job(job):
     job_id, project_id = job["job_id"], job["project_id"]
     project_rows = db_rows("video_projects", id=f"eq.{project_id}", select="*")
@@ -390,25 +410,53 @@ def process_job(job):
         raise RuntimeError("Proyek video tidak ditemukan.")
     project = project_rows[0]
     music_rows = db_rows("media_assets", id=f"eq.{project['music_asset_id']}", select="*")
-    video_rows = db_rows("media_assets", id=f"eq.{project['background_asset_id']}", select="*")
-    if not music_rows or not video_rows:
-        raise RuntimeError("File media proyek tidak lengkap.")
-    music_asset, video_asset = music_rows[0], video_rows[0]
+    if not music_rows:
+        raise RuntimeError("File musik proyek tidak ditemukan.")
+    music_asset = music_rows[0]
+    settings = project.get("project_settings") or {}
+    background_paths = []
+    background_durations = []
+    background_assets = []
+
+    if settings.get("background_mode") == "sequence":
+        sequence = sorted(settings.get("background_sequence") or [], key=lambda item: int(item.get("order", 0)))
+        if not sequence:
+            raise RuntimeError("Daftar video latar sequence kosong.")
+        for index, item in enumerate(sequence):
+            asset_id = item.get("asset_id")
+            rows = db_rows("media_assets", id=f"eq.{asset_id}", select="*")
+            if not rows:
+                raise RuntimeError(f"Video latar urutan {index + 1} tidak ditemukan.")
+            asset = rows[0]
+            background_assets.append(asset)
+            background_durations.append(float(item.get("duration_seconds") or asset.get("duration_seconds") or 0))
+    else:
+        video_rows = db_rows("media_assets", id=f"eq.{project['background_asset_id']}", select="*")
+        if not video_rows:
+            raise RuntimeError("File video latar proyek tidak ditemukan.")
+        background_assets = [video_rows[0]]
 
     with tempfile.TemporaryDirectory(prefix=f"kubangkata-{job_id}-") as temp:
         folder = Path(temp)
         music_path = folder / "music.mp3"
-        background_path = folder / "background.mp4"
         output_path = folder / "final.mp4"
         storage_download(music_asset["storage_bucket"], music_asset["storage_path"], music_path)
         db_patch("render_jobs", {"id": job_id}, {"progress": 8})
-        storage_download(video_asset["storage_bucket"], video_asset["storage_path"], background_path)
-        db_patch("render_jobs", {"id": job_id}, {"progress": 15})
-        duration = render_video(project, music_asset, video_asset, music_path, background_path, output_path, folder, job_id)
+        for index, asset in enumerate(background_assets):
+            background_path = folder / f"background-{index:03d}.mp4"
+            storage_download(asset["storage_bucket"], asset["storage_path"], background_path)
+            background_paths.append(background_path)
+            if settings.get("background_mode") != "sequence":
+                background_durations.append(probe_duration(background_path))
+            db_patch("render_jobs", {"id": job_id}, {"progress": 10 + int((index + 1) / len(background_assets) * 5)})
+        duration = render_video(
+            project, music_asset, background_assets[0], music_path, background_paths[0],
+            output_path, folder, job_id, background_paths=background_paths,
+            background_durations=background_durations
+        )
         db_patch("render_jobs", {"id": job_id}, {"progress": 90})
         output_object = f"{job['user_id']}/{project_id}.mp4"
         storage_upload("rendered-videos", output_object, output_path)
-        # Simpan cuplikan dari video FINAL sebagai referensi visual thumbnail.
         reference_path = folder / "thumbnail-reference.jpg"
         reference_time = max(0.2, min(duration * 0.40, duration - 0.2))
         subprocess.run([
@@ -431,7 +479,6 @@ def process_job(job):
             "error_message": None,
         })
         print(f"[DONE] job={job_id} project={project_id} duration={duration:.2f}s output={output_object}", flush=True)
-
 
 def fail_job(job, error):
     message = str(error)[:4000]

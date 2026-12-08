@@ -102,6 +102,7 @@ export default function ProduksiKata({ session, supabase }) {
   const [draftMusicFile, setDraftMusicFile] = useState(null);
   const [draftBusy, setDraftBusy] = useState('');
   const [activeRenderId, setActiveRenderId] = useState('');
+  const [batchRenderIds, setBatchRenderIds] = useState([]);
   const [renderStates, setRenderStates] = useState({});
   const [importRows, setImportRows] = useState([]);
   const [importFileName, setImportFileName] = useState('');
@@ -289,6 +290,12 @@ export default function ProduksiKata({ session, supabase }) {
     });
   }, [playlistRows, draftSearch]);
 
+  const readyToCreateCount = projects.filter(project => {
+    const settings = typeof project.project_settings === 'string' ? (() => { try { return JSON.parse(project.project_settings); } catch { return {}; } })() : (project.project_settings || {});
+    return settings.workflow_type === 'kata_bijak' && settings.is_draft === true && Boolean(project.music_asset_id) &&
+      String(project.quote_text || '').trim() && project.status !== 'completed';
+  }).length;
+
   const exportRows = projects.filter(project => {
     const settings = typeof project.project_settings === 'string'
       ? (() => { try { return JSON.parse(project.project_settings); } catch { return {}; } })()
@@ -296,6 +303,73 @@ export default function ProduksiKata({ session, supabase }) {
     const category = project.category || classifyCategory((project.title || '') + ' ' + (project.quote_text || ''));
     return settings.workflow_type === 'kata_bijak' && category === activePlaylist && String(project.quote_text || '').trim();
   });
+
+  async function createAllMusicReadyVideos() {
+    if (activeRenderId || batchRenderIds.length || draftBusy) { setError('Tunggu proses yang sedang berjalan selesai.'); return; }
+    setError(''); setNotice('');
+    setDraftBusy('bulk-render');
+    const updatedProjects = [];
+    let insertedJobIds = [];
+    try {
+      const { data: activeJobs, error: activeJobError } = await supabase.from('produksi_kata_render_jobs')
+        .select('project_id').eq('user_id', userId).in('status', ['queued', 'processing']);
+      if (activeJobError) throw activeJobError;
+      const activeIds = new Set((activeJobs || []).map(job => job.project_id));
+      const ready = projects.filter(project => {
+        const settings = typeof project.project_settings === 'string' ? (() => { try { return JSON.parse(project.project_settings); } catch { return {}; } })() : (project.project_settings || {});
+        return settings.workflow_type === 'kata_bijak' && settings.is_draft === true &&
+          Boolean(project.music_asset_id) && String(project.quote_text || '').trim() &&
+          project.status !== 'completed' && !activeIds.has(project.id);
+      });
+      if (!ready.length) {
+        setNotice('Tidak ada berkas baru yang siap dibuat. Pastikan berkas memiliki musik latar dan belum selesai atau sedang diproses.');
+        return;
+      }
+      for (const project of ready) {
+        const settings = typeof project.project_settings === 'string' ? (() => { try { return JSON.parse(project.project_settings); } catch { return {}; } })() : (project.project_settings || {});
+        const voice = settings.narration_voice || 'id-ID-GadisNeural';
+        if (voice !== 'none' && ['laras-cloned', 'laras-female-cloned'].includes(voice) && !voiceSamples.female) {
+          throw new Error('Sampel kloning perempuan belum ditemukan. Upload sampel atau pilih suara bawaan sebelum membuat semua.');
+        }
+        if (voice === 'laras-male-cloned' && !voiceSamples.male) {
+          throw new Error('Sampel kloning laki-laki belum ditemukan. Upload sampel atau pilih suara bawaan sebelum membuat semua.');
+        }
+      }
+      const jobs = ready.map(project => ({
+        id: crypto.randomUUID(), source_job_id: null, user_id: userId,
+        source_project_id: project.id, project_id: project.id, status: 'queued', progress: 0,
+        source_record: { requested_from: 'kubangkata-buat-semua' }
+      }));
+      jobs.forEach(job => { job.source_job_id = job.id; });
+      const { error: insertError } = await supabase.from('produksi_kata_render_jobs').insert(jobs);
+      if (insertError) throw insertError;
+      insertedJobIds = jobs.map(job => job.id);
+      for (const project of ready) {
+        const settings = typeof project.project_settings === 'string' ? (() => { try { return JSON.parse(project.project_settings); } catch { return {}; } })() : (project.project_settings || {});
+        const nextSettings = { ...settings, workflow_type: 'kata_bijak', is_draft: false, canvas_ratio: project.aspect_ratio || settings.canvas_ratio || '9:16', narration_voice: settings.narration_voice || 'id-ID-GadisNeural', narration_style: settings.narration_style || 'menasihati', karaoke_mode: 'word' };
+        const { error: updateError } = await supabase.from('produksi_kata_projects').update({ project_settings: nextSettings, status: 'queued', render_error: null, updated_at: new Date().toISOString() }).eq('id', project.id).eq('user_id', userId);
+        if (updateError) throw updateError;
+        updatedProjects.push(project);
+      }
+      const { error: dispatchError } = await supabase.functions.invoke('dispatch-produksi-kata', {
+        body: { project_id: ready[0].id, job_id: jobs[0].id }
+      });
+      if (dispatchError) throw dispatchError;
+      setRenderStates(current => ({ ...current, ...Object.fromEntries(ready.map(project => [project.id, 'Dalam antrean'])) }));
+      setBatchRenderIds(ready.map(project => project.id));
+      setNotice(ready.length + ' video masuk antrean. Render akan berjalan satu per satu.');
+    } catch (e) {
+      if (insertedJobIds.length) await supabase.from('produksi_kata_render_jobs').delete().in('id', insertedJobIds).eq('user_id', userId);
+      for (const project of updatedProjects) {
+        const settings = typeof project.project_settings === 'string' ? (() => { try { return JSON.parse(project.project_settings); } catch { return {}; } })() : (project.project_settings || {});
+        await supabase.from('produksi_kata_projects').update({ project_settings: settings, status: project.status || 'draft' }).eq('id', project.id).eq('user_id', userId);
+      }
+      setError('Gagal menyiapkan produksi massal: ' + (e.message || 'Kesalahan tidak diketahui.'));
+    } finally {
+      setDraftBusy('');
+      await loadData();
+    }
+  }
 
   async function applyMusicToSelected() {
     const ids = selectedMusicProjects.filter(id => playlistRows.some(project => project.id === id));
@@ -441,7 +515,7 @@ export default function ProduksiKata({ session, supabase }) {
   }
 
   async function createDraftVideo(project) {
-    if (activeRenderId) { setError('Tunggu render yang sedang berjalan selesai.'); return; }
+    if (activeRenderId || batchRenderIds.length) { setError('Tunggu render yang sedang berjalan selesai.'); return; }
     const settings = typeof project.project_settings === 'string' ? (() => { try { return JSON.parse(project.project_settings); } catch { return {}; } })() : (project.project_settings || {});
     const chosenVoice = settings.narration_voice || 'id-ID-GadisNeural';
     if (chosenVoice !== 'none' && (chosenVoice === 'laras-cloned' || chosenVoice === 'laras-female-cloned') && !voiceSamples.female) {
@@ -478,25 +552,53 @@ export default function ProduksiKata({ session, supabase }) {
   }
 
   useEffect(() => {
-    if (!activeRenderId) return undefined;
+    const trackedIds = batchRenderIds.length ? batchRenderIds : (activeRenderId ? [activeRenderId] : []);
+    if (!trackedIds.length) return undefined;
     let active = true;
     const poll = async () => {
-      const { data: job, error: pollError } = await supabase.from('produksi_kata_render_jobs').select('status,progress,error_message').eq('project_id', activeRenderId).order('created_at', { ascending: false }).limit(1).maybeSingle();
+      const { data: jobs, error: pollError } = await supabase.from('produksi_kata_render_jobs')
+        .select('id,project_id,status,progress,error_message')
+        .in('project_id', trackedIds).order('created_at', { ascending: false });
       if (!active || pollError) return;
-      if (job) setRenderStates(current => ({ ...current, [activeRenderId]: job.status === 'completed' ? 'Selesai' : job.status === 'failed' ? 'Gagal' : 'Sedang dibuat · ' + Number(job.progress || 0) + '%' }));
-      if (job?.status === 'completed') {
-        setActiveRenderId(''); setNotice('Selesai! Video tersimpan di Riwayat Kata Bijak.'); await loadData();
-      } else if (job?.status === 'failed') {
-        const project = projects.find(x => x.id === activeRenderId);
-        const settings = project?.project_settings || {};
-        await supabase.from('produksi_kata_projects').update({ project_settings: { ...settings, is_draft: true }, status: 'queued' }).eq('id', activeRenderId).eq('user_id', userId);
-        setActiveRenderId(''); setError(job.error_message || 'Render gagal. Berkas dapat dicoba kembali.'); await loadData();
+      const latestByProject = new Map();
+      (jobs || []).forEach(job => { if (!latestByProject.has(job.project_id)) latestByProject.set(job.project_id, job); });
+      setRenderStates(current => {
+        const next = { ...current };
+        trackedIds.forEach(id => {
+          const job = latestByProject.get(id);
+          if (job) next[id] = job.status === 'completed' ? 'Selesai' : job.status === 'failed' ? 'Gagal' : 'Sedang dibuat · ' + Number(job.progress || 0) + '%';
+        });
+        return next;
+      });
+      if (batchRenderIds.length) {
+        const allTerminal = trackedIds.every(id => {
+          const job = latestByProject.get(id);
+          return job && ['completed', 'failed'].includes(job.status);
+        });
+        if (allTerminal) {
+          const completed = trackedIds.filter(id => latestByProject.get(id)?.status === 'completed').length;
+          const failed = trackedIds.length - completed;
+          setBatchRenderIds([]); setActiveRenderId('');
+          if (failed) setError(failed + ' dari ' + trackedIds.length + ' video gagal dibuat. Periksa status di daftar materi, lalu coba lagi.');
+          else setNotice('Selesai! Semua ' + completed + ' video tersimpan di Riwayat Kata Bijak.');
+          await loadData();
+        }
+      } else {
+        const job = latestByProject.get(activeRenderId);
+        if (job?.status === 'completed') {
+          setActiveRenderId(''); setNotice('Selesai! Video tersimpan di Riwayat Kata Bijak.'); await loadData();
+        } else if (job?.status === 'failed') {
+          const project = projects.find(x => x.id === activeRenderId);
+          const settings = typeof project?.project_settings === 'string' ? (() => { try { return JSON.parse(project.project_settings); } catch { return {}; } })() : (project?.project_settings || {});
+          await supabase.from('produksi_kata_projects').update({ project_settings: { ...settings, is_draft: true }, status: 'draft' }).eq('id', activeRenderId).eq('user_id', userId);
+          setActiveRenderId(''); setError(job.error_message || 'Render gagal. Berkas dapat dicoba kembali.'); await loadData();
+        }
       }
     };
     poll();
     const timer = window.setInterval(poll, 4000);
     return () => { active = false; window.clearInterval(timer); };
-  }, [activeRenderId, userId]);
+  }, [activeRenderId, batchRenderIds, userId]);
 
   async function attachThumbnail(project, file) {
     if (!file) return;
@@ -610,7 +712,8 @@ export default function ProduksiKata({ session, supabase }) {
         <div className="pk-panel pk-history"><div className="pk-history-head"><div><div className="eyebrow">DAFTAR MATERI</div><h2>Checklist Musik Latar</h2></div><span>{playlistRows.length} kata bijak</span></div>
         <div className="pk-music-check-summary"><span><i className="pk-dot missing"/>Belum ada musik: <strong>{playlistRows.filter(p => !p.music_asset_id).length}</strong></span><span><i className="pk-dot has-music"/>Sudah ada musik: <strong>{playlistRows.filter(p => Boolean(p.music_asset_id)).length}</strong></span><span><i className="pk-dot processed"/>Video selesai: <strong>{playlistRows.filter(p => p.status === 'completed').length}</strong></span></div>
         <div className="pk-music-bulk"><label className="studio-label">Musik latar untuk {selectedMusicProjects.length} pilihan<select value={bulkMusicId} onChange={e => setBulkMusicId(e.target.value)}><option value="">Pilih musik latar…</option>{projectAssets.music.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label><button type="button" onClick={applyMusicToSelected} disabled={!selectedMusicProjects.length || !bulkMusicId || draftBusy !== ''}>{draftBusy === 'bulk-music' ? 'Memasang…' : 'Pasang ke pilihan'}</button><button type="button" className="pk-clear-selection" onClick={() => setSelectedMusicProjects([])} disabled={!selectedMusicProjects.length}>Batal pilih</button></div>
-          <label className="pk-search-field"><span className="sr-only">Cari materi</span><span aria-hidden="true">⌕</span><input type="search" value={draftSearch} onChange={e => setDraftSearch(e.target.value)} placeholder="Cari judul atau isi kata bijak..." aria-label="Cari di daftar materi" /></label>
+          <div className="pk-create-all-row"><div><strong>Buat semua berkas yang sudah ada musik latar</strong><small>{readyToCreateCount} berkas siap diproses dari seluruh playlist. Render berjalan satu per satu.</small></div><button type="button" onClick={createAllMusicReadyVideos} disabled={!readyToCreateCount || draftBusy !== '' || Boolean(activeRenderId) || batchRenderIds.length > 0}>{draftBusy === 'bulk-render' ? 'Menyiapkan…' : batchRenderIds.length ? 'Sedang memproses…' : '▶ BUAT SEMUA'}</button></div>
+        <label className="pk-search-field"><span className="sr-only">Cari materi</span><span aria-hidden="true">⌕</span><input type="search" value={draftSearch} onChange={e => setDraftSearch(e.target.value)} placeholder="Cari judul atau isi kata bijak..." aria-label="Cari di daftar materi" /></label>
           {playlistRows.length === 0 ? <div className="music-empty">Belum ada materi di playlist ini. Isi formulir di atas untuk menambahkan materi.</div> : visibleDraftRows.length === 0 ? <div className="music-empty">Materi yang cocok dengan “{draftSearch}” tidak ditemukan.</div> : <div className="pk-project-list">{visibleDraftRows.map((project,index) => <article className="pk-project-row" key={project.id}>
             <label className="pk-music-check"><input type="checkbox" checked={selectedMusicProjects.includes(project.id)} onChange={e => setSelectedMusicProjects(current => e.target.checked ? [...new Set([...current, project.id])] : current.filter(id => id !== project.id))} aria-label={'Pilih ' + (project.title || 'kata bijak') + ' untuk musik latar'} /><span>{String(index+1).padStart(2,'0')}</span></label><div className="pk-project-copy"><strong>{project.title || 'Tanpa judul'}</strong><span>{project.category || classifyCategory((project.title || '') + ' ' + (project.quote_text || ''))} · {project.project_settings?.is_draft === false ? 'Narasi' : 'Berkas'} · {project.aspect_ratio || '9:16'} · {formatDate(project.created_at)}</span><small>{project.quote_text}</small><small>Video: {projectAssets.background.find(x => x.id === project.background_asset_id)?.name || 'Tanpa video'} · Musik: {projectAssets.music.find(x => x.id === project.music_asset_id)?.name || 'Tanpa musik'}</small><span className="pk-music-statuses"><i className={'pk-music-pill ' + (project.music_asset_id ? 'has-music' : 'missing')}>{project.music_asset_id ? '✓ Sudah ada musik latar' : '○ Belum ada musik latar'}</i>{project.status === 'completed' && <i className="pk-music-pill processed">✓ Video selesai</i>}</span></div>
             <div className="pk-project-actions"><button type="button" onClick={() => editDraft(project)}>Edit</button><label className="pk-upload-action">Thumbnail<input type="file" accept="image/png,image/jpeg,image/webp" onChange={e => { const file=e.target.files?.[0]; e.target.value=''; attachThumbnail(project,file); }} /></label><button type="button" className="danger" disabled={draftBusy === project.id} onClick={() => deleteProject(project)}>Hapus</button>{project.project_settings?.is_draft !== false && <button type="button" disabled={Boolean(activeRenderId) || draftBusy !== '' || renderStates[project.id] === 'Selesai'} onClick={() => createDraftVideo(project)}>{renderStates[project.id] === 'Selesai' ? '✓ Selesai' : activeRenderId === project.id ? 'Memproses…' : '▶ Buat'}</button>}</div>

@@ -13,7 +13,7 @@ import ProduksiKata from './ProduksiKata.jsx';
 import kubangkataLogo from '../render-worker/assets/kubangkata-logo.png';
 
 const CATEGORIES = ['Kehidupan', 'Renungan', 'Motivasi'];
-const SAMPLE_QUOTE = 'Jangan terlalu sibuk mengejar dunia, sampai lupa kalau cicilan juga mengejar kita.';
+const SAMPLE_QUOTE = '';
 
 function readEditorPreference(key, fallback) {
   try {
@@ -849,14 +849,11 @@ function App() {
 
           <div className={`workspace-grid ${activeNav !== "Buat Video" ? "history-mode-hidden" : ""}`}>
             <section className="editor-column">
-              <div className="panel" id="quote-editor">
-                <div className="panel-heading"><div className="step-number">01</div><div><h2>Kata-kata bijak</h2><p>Satu video berisi satu kutipan.</p></div><span className="panel-tag">OPSIONAL</span></div>
+              <div className="panel" id="video-category">
+                <div className="panel-heading"><div className="step-number">01</div><div><h2>Kategori video</h2><p>Pilih kategori untuk mengelompokkan hasil video.</p></div></div>
                 <label className="field-label">KATEGORI KONTEN</label>
                 <div className="category-tabs">{CATEGORIES.map(item => <button key={item} className={category === item ? 'selected' : ''} onClick={() => setCategory(item)}>{item}</button>)}</div>
-                <label className="field-label quote-label" htmlFor="quote">TULIS KATA-KATA ANDA <span>{quote.length}/500 · OPSIONAL</span></label>
-                <textarea id="quote" maxLength={500} value={quote} onChange={e => setQuote(e.target.value)} placeholder="Boleh dikosongkan jika ingin video musik tanpa kata-kata..." />
-                <div className="field-foot"><span>{quoteWords} karakter</span><span>Kosongkan untuk video tanpa teks kata-kata</span></div>
-                </div>
+              </div>
 
               <div className="panel" id="media-upload">
                 <div className="panel-heading"><div className="step-number">02</div><div><h2>Media & musik</h2><p>Unggah aset yang akan dirangkai.</p></div><span className="panel-tag">MP3 + MP4</span></div>
@@ -948,11 +945,7 @@ function App() {
                   <div className="phone-frame landscape-frame">
                     {(videoMode === 'loop' ? videoUrl : sequenceVideos[previewSequenceIndex]?.url) ? <video ref={videoRef} className="preview-video" src={videoMode === 'loop' ? videoUrl : sequenceVideos[previewSequenceIndex]?.url} muted playsInline loop={videoMode === 'loop'} onEnded={() => { if (videoMode === 'sequence' && previewSequenceIndex < sequenceVideos.length - 1) setPreviewSequenceIndex(index => index + 1); }} /> : <div className="preview-placeholder"><div className="placeholder-orb"><Video size={25}/></div><strong>Preview video Anda</strong><span>Unggah video MP4 untuk melihat latar.</span></div>}
                     <div className="video-vignette"/>
-                    <div className="quote-overlay" style={{position:'absolute',left:0,right:0,top:textPosition==='upper'?'34%':textPosition==='lower'?'64%':'54%',transform:'translateY(-50%)'}}>
-                      <div className="quote-category">{category.toUpperCase()}</div>
-                      <p style={{fontSize:`clamp(13px, ${textSize/3.2}px, 32px)`,color:textColor==='gold'?'#ffbe23':textColor==='white'?'#ffffff':'#4ce1f0',WebkitTextStroke:'0.45px #10232b',textShadow:'2px 3px 0 #07121a, 0 3px 9px #000'}}>{playing ? typed : quote || 'Kata-kata bijak Anda akan tampil di sini.'}<span className={playing && typed.length < quote.length ? 'type-cursor visible' : 'type-cursor'}>|</span></p>
-                      <div className="quote-brand"><span>Kubang</span><strong>Kata</strong><i>✒</i></div>
-                    </div>
+                    
                     <div className="phone-bottom"><span>VIDEO PREVIEW</span><span>● ● ●</span></div>
                   </div>
                 </div>

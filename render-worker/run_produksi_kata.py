@@ -178,6 +178,162 @@ def generate_quote_only_speech(title, quote, destination, voice="id-ID-GadisNeur
     return words
 
 
+
+
+# Select and reuse a short, mood-matched excerpt from long background music.
+def analyze_quote_music_mood(text):
+    value = str(text or "").lower()
+    groups = {
+        "sedih": (("sedih", "luka", "kehilangan", "rindu", "air mata", "patah hati", "duka", "sendiri", "penyesalan"), -1.8, -0.004),
+        "motivasi": (("bangkit", "semangat", "berjuang", "sukses", "mimpi", "percaya diri", "pantang menyerah", "tujuan", "usaha", "disiplin"), 1.8, 0.006),
+        "romantis": (("cinta", "kasih", "sayang", "rindu", "hati", "setia", "bersama"), -0.2, 0.001),
+        "tenang": (("tenang", "damai", "syukur", "sabar", "ikhlas", "berserah", "hening", "doa"), -1.2, -0.003),
+    }
+    best = ("natural", 0.0, 0.0, 0)
+    for name, (words, energy_shift, brightness_shift) in groups.items():
+        score = sum(2 if " " in word else 1 for word in words if word in value)
+        if score > best[3]:
+            best = (name, energy_shift, brightness_shift, score)
+    return best[:3]
+
+
+def choose_music_excerpt(music_path, quote, excerpt_seconds=18.0):
+    import array
+    import math
+    import sys
+
+    duration = engine.probe_duration(str(music_path))
+    if not 120 <= duration <= 360:
+        raise RuntimeError(
+            f"Musik latar harus berdurasi 2–6 menit; file terpilih berdurasi {duration / 60:.1f} menit."
+        )
+    sample_rate = 11025
+    decoded = subprocess.run(
+        [
+            "ffmpeg", "-hide_banner", "-loglevel", "error", "-i", str(music_path),
+            "-vn", "-ac", "1", "-ar", str(sample_rate), "-f", "s16le", "pipe:1",
+        ],
+        check=True, capture_output=True, timeout=240,
+    ).stdout
+    samples = array.array("h")
+    samples.frombytes(decoded[:len(decoded) - (len(decoded) % 2)])
+    if sys.byteorder != "little":
+        samples.byteswap()
+    if len(samples) < int(sample_rate * excerpt_seconds):
+        raise RuntimeError("Audio musik terlalu pendek atau tidak dapat dibaca.")
+
+    # One-second RMS and zero-crossing features are enough to rank candidate
+    # passages without requiring a separate machine-learning/audio package.
+    rms_db, crossing_rates = [], []
+    for offset in range(0, len(samples) - sample_rate + 1, sample_rate):
+        chunk = samples[offset:offset + sample_rate]
+        energy = sum(value * value for value in chunk) / len(chunk)
+        rms_db.append(10.0 * math.log10(max(energy, 1.0)))
+        crossings = sum(1 for left, right in zip(chunk, chunk[1:]) if (left < 0 <= right) or (left >= 0 > right))
+        crossing_rates.append(crossings / max(1, len(chunk) - 1))
+    if not rms_db:
+        raise RuntimeError("Analisis musik gagal membaca karakter audio.")
+
+    mood, energy_shift, brightness_shift = analyze_quote_music_mood(quote)
+    track_energy = sum(rms_db) / len(rms_db)
+    track_brightness = sum(crossing_rates) / len(crossing_rates)
+    target_energy = track_energy + energy_shift
+    target_brightness = max(0.005, track_brightness + brightness_shift)
+    window = int(round(excerpt_seconds))
+    last_start = max(0, int(duration - excerpt_seconds))
+    candidate_starts = list(range(0, last_start + 1, 5))
+    if not candidate_starts or candidate_starts[-1] != last_start:
+        candidate_starts.append(last_start)
+
+    best_start, best_score = 0, float("inf")
+    for start in candidate_starts:
+        first = min(len(rms_db), start)
+        last = min(len(rms_db), first + window)
+        if last - first < window - 1:
+            continue
+        levels = rms_db[first:last]
+        brightness = crossing_rates[first:last]
+        mean_level = sum(levels) / len(levels)
+        mean_brightness = sum(brightness) / len(brightness)
+        variation = math.sqrt(sum((level - mean_level) ** 2 for level in levels) / len(levels))
+        # Prefer the requested mood, consistent musical energy, and a passage
+        # that is not near silence. Text semantics set the target profile.
+        score = (
+            abs(mean_level - target_energy)
+            + 35.0 * abs(mean_brightness - target_brightness)
+            + 0.30 * variation
+            + max(0.0, -42.0 - mean_level) * 2.0
+        )
+        if score < best_score:
+            best_start, best_score = start, score
+    return float(best_start), float(excerpt_seconds), mood
+
+
+_original_render_video = engine.render_video
+
+
+def render_kubangkata_video(project, music_asset, background_asset, music_path, background_path,
+                            output_path, workdir, job_id, narration_path=None, narration_words=None):
+    settings = project.get("project_settings") or {}
+    if isinstance(settings, str):
+        try:
+            import json
+            settings = json.loads(settings)
+        except (TypeError, ValueError):
+            settings = {}
+    if settings.get("workflow_type") != "kata_bijak" or not music_path or not narration_path:
+        return _original_render_video(
+            project, music_asset, background_asset, music_path, background_path,
+            output_path, workdir, job_id, narration_path=narration_path,
+            narration_words=narration_words,
+        )
+
+    music_duration = engine.probe_duration(str(music_path))
+    start, excerpt_duration, mood = choose_music_excerpt(
+        music_path, (project.get("quote_text") or "") + " " + (project.get("title") or "")
+    )
+    narration_duration = engine.probe_duration(str(narration_path))
+    excerpt_path = Path(workdir) / "music-excerpt.wav"
+    bed_path = Path(workdir) / "music-bed.wav"
+    subprocess.run(
+        [
+            "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+            "-ss", f"{start:.3f}", "-i", str(music_path),
+            "-t", f"{excerpt_duration:.3f}", "-vn", "-ac", "2", "-ar", "44100",
+            "-c:a", "pcm_s16le", str(excerpt_path),
+        ],
+        check=True, capture_output=True, text=True, timeout=180,
+    )
+    # Repeat only the selected 18-second passage to cover the spoken quote.
+    # Fade the full bed at its beginning/end; the original mixer keeps it below
+    # the narration so the words remain clear.
+    fade_out_start = max(0.0, narration_duration - 0.8)
+    subprocess.run(
+        [
+            "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+            "-stream_loop", "-1", "-i", str(excerpt_path),
+            "-t", f"{narration_duration:.3f}",
+            "-af", f"afade=t=in:st=0:d=0.8,afade=t=out:st={fade_out_start:.3f}:d=0.8",
+            "-ac", "2", "-ar", "44100", "-c:a", "pcm_s16le", str(bed_path),
+        ],
+        check=True, capture_output=True, text=True, timeout=240,
+    )
+    print(
+        f"[MUSIC] Source={music_duration / 60:.1f}min; selected={start:.1f}s–"
+        f"{start + excerpt_duration:.1f}s ({excerpt_duration:.0f}s); "
+        f"mood={mood}; repeated for {narration_duration:.1f}s.",
+        flush=True,
+    )
+    return _original_render_video(
+        project, music_asset, background_asset, str(bed_path), background_path,
+        output_path, workdir, job_id, narration_path=narration_path,
+        narration_words=narration_words,
+    )
+
+
+engine.render_video = render_kubangkata_video
+
+
 def process_kubangkata_job(job):
     global ACTIVE_NARRATION_STYLE, ACTIVE_NARRATION_VOICE, ACTIVE_NARRATION_DURATION, ACTIVE_TYPEWRITER_ENABLED
     rows = engine.api(

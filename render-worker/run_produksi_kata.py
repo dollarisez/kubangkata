@@ -87,12 +87,76 @@ def apply_narration_style(text, style):
     return re.sub(r"\s+", " ", value).strip()
 
 
+# Laras currently exposes no emotion/prosody controls. Keep its cloned voice,
+# then apply a restrained, style-specific audio treatment and rebuild word timing.
+# Values are (pitch shift in semitones, playback tempo multiplier).
+AUDIO_STYLE_PRESETS = {
+    "menasihati": (-0.4, 0.94),
+    "bercerita": (0.0, 0.98),
+    "sedih": (-1.0, 0.88),
+    "romantis": (-0.35, 0.94),
+    "tegas": (0.6, 1.03),
+    "penuh_kasih": (-0.25, 0.92),
+    "inspiratif": (0.65, 1.07),
+    "natural": (0.0, 1.0),
+    "promosi_jualan": (0.8, 1.10),
+}
+
+
+def apply_narration_audio_style(destination, style):
+    """Apply subtle pitch/tempo differences without replacing the cloned voice."""
+    semitones, tempo = AUDIO_STYLE_PRESETS.get(style, AUDIO_STYLE_PRESETS["menasihati"])
+    if abs(semitones) < 0.001 and abs(tempo - 1.0) < 0.001:
+        print(f"[TTS] Audio style {style}: natural/original audio.", flush=True)
+        return
+
+    destination = Path(destination)
+    sample_rate = int(subprocess.check_output([
+        "ffprobe", "-v", "error", "-select_streams", "a:0",
+        "-show_entries", "stream=sample_rate",
+        "-of", "default=noprint_wrappers=1:nokey=1", str(destination)
+    ], text=True).strip())
+    pitch_factor = 2 ** (semitones / 12.0)
+    # asetrate shifts pitch; atempo compensates its duration change and applies
+    # the requested overall tempo. This keeps the selected cloned timbre intact.
+    tempo_after_pitch = tempo / pitch_factor
+    filter_chain = (
+        f"asetrate={sample_rate}*{pitch_factor:.8f},"
+        f"aresample={sample_rate},atempo={tempo_after_pitch:.8f},"
+        "aresample=async=1:first_pts=0"
+    )
+    styled_path = destination.with_name(destination.stem + ".styled.wav")
+    try:
+        subprocess.run([
+            "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+            "-i", str(destination), "-vn", "-af", filter_chain,
+            "-c:a", "pcm_s16le", "-ar", str(sample_rate), str(styled_path)
+        ], check=True, capture_output=True, text=True, timeout=600)
+        if not styled_path.is_file() or styled_path.stat().st_size < 1000:
+            raise RuntimeError("Audio hasil pengolahan intonasi kosong.")
+        styled_path.replace(destination)
+    finally:
+        if styled_path.exists():
+            styled_path.unlink()
+
+
 def generate_quote_only_speech(title, quote, destination, voice="id-ID-GadisNeural"):
     styled_quote = apply_narration_style(remove_render_markers(quote), ACTIVE_NARRATION_STYLE)
-    print(f"[TTS] Gaya intonasi: {ACTIVE_NARRATION_STYLE}", flush=True)
-    return _original_generate_kata_bijak_speech(
+    print(f"[TTS] Gaya intonasi suara kloning: {ACTIVE_NARRATION_STYLE}", flush=True)
+    original_words = _original_generate_kata_bijak_speech(
         styled_quote, "", destination, voice=voice
     )
+    apply_narration_audio_style(destination, ACTIVE_NARRATION_STYLE)
+    if ACTIVE_NARRATION_STYLE == "natural":
+        return original_words
+    # Re-transcribe the processed audio so karaoke/subtitle timing follows
+    # the new tempo rather than the unprocessed Laras audio.
+    duration = engine.probe_duration(str(destination))
+    words = engine.transcribe_music_words(str(destination), duration)
+    if not words:
+        raise RuntimeError("Audio intonasi berhasil diproses, tetapi sinkronisasi kata gagal dibuat.")
+    print(f"[TTS] Intonasi {ACTIVE_NARRATION_STYLE} diterapkan; sinkronisasi diperbarui ({len(words)} kata).", flush=True)
+    return words
 
 
 def process_kubangkata_job(job):

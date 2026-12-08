@@ -365,9 +365,9 @@ def render_video(project, music_asset, background_asset, music_path, background_
         elapsed += segment_durations[index]
     if subtitle_srt:
         subtitle_path = str(subtitle_srt).replace("\\", "/").replace(":", "\\:")
-        filters.append(f"[{previous}]trim=duration={duration:.3f},setpts=PTS-STARTPTS,subtitles='{subtitle_path}':force_style='FontName=DejaVu Sans,FontSize=18,PrimaryColour=&H00FFFFFF,OutlineColour=&H80000000,BorderStyle=3,Outline=1,Shadow=0,Alignment=2,MarginV=190'[background]")
+        filters.append(f"[{previous}]tpad=stop_mode=clone:stop_duration={duration:.3f},trim=duration={duration:.3f},setpts=PTS-STARTPTS,subtitles='{subtitle_path}':force_style='FontName=DejaVu Sans,FontSize=18,PrimaryColour=&H00FFFFFF,OutlineColour=&H80000000,BorderStyle=3,Outline=1,Shadow=0,Alignment=2,MarginV=190'[background]")
     else:
-        filters.append(f"[{previous}]trim=duration={duration:.3f},setpts=PTS-STARTPTS[background]")
+        filters.append(f"[{previous}]tpad=stop_mode=clone:stop_duration={duration:.3f},trim=duration={duration:.3f},setpts=PTS-STARTPTS[background]")
     filters.append(
         f"[{overlay_index}:v]fps={FPS},format=rgba,"
         f"tpad=stop_mode=clone:stop_duration={duration:.3f}[typing]"

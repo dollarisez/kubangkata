@@ -347,7 +347,8 @@ function App() {
     }
   };
 
-  const editProject = async (project) => {
+  const editProject = async (project, options = {}) => {
+    const focusSubtitle = options.focusSubtitle === true;
     if (!session?.user?.id || !supabase) return;
     setProjectActionBusy(project.id);
     setThumbnailNotice('');
@@ -462,6 +463,7 @@ function App() {
       setEditingLoadMessage('Data proyek terbuka, tetapi media gagal dimuat: ' + (error.message || 'Kesalahan tidak diketahui.'));
     } finally {
       setProjectActionBusy('');
+      if (focusSubtitle) window.setTimeout(() => document.getElementById('subtitle-corrections')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 120);
     }
   };
 
@@ -1079,6 +1081,7 @@ function App() {
                     {(item.render_error || item.linkError) && <span className="video-result-error">{item.render_error || item.linkError}</span>}
 
                     <button type="button" className="button-secondary video-result-edit-button" onClick={() => editProject(item)} disabled={projectActionBusy === item.id}><Pencil size={15}/><span>{projectActionBusy === item.id ? 'Membuka editor…' : 'Edit Video'}</span></button>
+                    <button type="button" className="button-secondary video-result-edit-button video-result-subtitle-button" onClick={() => editProject(item, { focusSubtitle: true })} disabled={projectActionBusy === item.id}><Captions size={15}/><span>{projectActionBusy === item.id ? 'Membuka editor…' : 'Edit Subtitle'}</span></button>
                   </div>
                 </article>)}</div>}
           </section>}

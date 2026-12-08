@@ -257,10 +257,24 @@ def make_typewriter_sequence(text, speed_ms, duration, folder, project):
 
 
 def make_subtitle_srt(music_path, duration, project, folder):
-    """Transcribe Indonesian audio and write a corrected, time-synced SRT file."""
-    model = WhisperModel(os.getenv("WHISPER_MODEL", "base"), device="cpu", compute_type="int8")
+    """Transcribe Indonesian song vocals without VAD dropping sung phrases."""
+    # VAD is designed for ordinary speech and often classifies sustained or
+    # instrumental-backed singing as silence. Keep it disabled for song lyrics.
+    # The small model is a better accuracy/speed compromise than base for
+    # Indonesian vocals while remaining practical on a CPU worker.
+    model_name = os.getenv("WHISPER_MODEL", "small")
+    model = WhisperModel(model_name, device="cpu", compute_type="int8")
     segments, _info = model.transcribe(
-        str(music_path), language="id", vad_filter=True, word_timestamps=False, beam_size=3
+        str(music_path),
+        language="id",
+        task="transcribe",
+        vad_filter=False,
+        word_timestamps=False,
+        beam_size=5,
+        best_of=5,
+        temperature=0,
+        condition_on_previous_text=False,
+        no_speech_threshold=0.8,
     )
     corrections = (project.get("project_settings") or {}).get("subtitle_corrections") or {}
 
@@ -292,7 +306,7 @@ def make_subtitle_srt(music_path, duration, project, folder):
     with srt_path.open("w", encoding="utf-8") as handle:
         for index, (start, end, text) in enumerate(entries, start=1):
             handle.write(f"{index}\n{stamp(start)} --> {stamp(end)}\n{text}\n\n")
-    print(f"[SUBTITLE] Whisper menghasilkan {len(entries)} segmen subtitle.", flush=True)
+    print(f"[SUBTITLE] model={model_name} menghasilkan {len(entries)} segmen subtitle.", flush=True)
     return srt_path if entries else None
 
 

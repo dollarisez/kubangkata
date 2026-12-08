@@ -107,6 +107,8 @@ export default function ProduksiKata({ session, supabase }) {
   const [importFileName, setImportFileName] = useState('');
   const [importing, setImporting] = useState(false);
   const [draftSearch, setDraftSearch] = useState('');
+  const [selectedMusicProjects, setSelectedMusicProjects] = useState([]);
+  const [bulkMusicId, setBulkMusicId] = useState('');
 
   const loadData = useCallback(async () => {
     if (!userId || !supabase) { setProjects([]); setAssets({ background: [], music: [], thumbnail: [], video: [] }); setLoading(false); return; }
@@ -288,6 +290,23 @@ export default function ProduksiKata({ session, supabase }) {
     const category = project.category || classifyCategory((project.title || '') + ' ' + (project.quote_text || ''));
     return settings.workflow_type === 'kata_bijak' && category === activePlaylist && String(project.quote_text || '').trim();
   });
+
+  async function applyMusicToSelected() {
+    const ids = selectedMusicProjects.filter(id => playlistRows.some(project => project.id === id));
+    if (!ids.length) { setNotice('Pilih minimal satu kata bijak terlebih dahulu.'); return; }
+    if (!bulkMusicId) { setError('Pilih musik latar yang akan dipasang.'); return; }
+    setDraftBusy('bulk-music'); setError(''); setNotice('');
+    try {
+      const { error: updateError } = await supabase.from('produksi_kata_projects')
+        .update({ music_asset_id: bulkMusicId, updated_at: new Date().toISOString() })
+        .in('id', ids).eq('user_id', userId);
+      if (updateError) throw updateError;
+      setProjects(current => current.map(project => ids.includes(project.id) ? { ...project, music_asset_id: bulkMusicId } : project));
+      setSelectedMusicProjects([]);
+      setNotice('Musik latar berhasil dipasang ke ' + ids.length + ' kata bijak.');
+    } catch (e) { setError('Gagal memasang musik latar: ' + e.message); }
+    finally { setDraftBusy(''); }
+  }
 
   function exportDraftsCsv() {
     if (!exportRows.length) {
@@ -582,10 +601,12 @@ export default function ProduksiKata({ session, supabase }) {
           <button className="studio-render-button" type="submit" disabled={draftBusy !== ''}>{draftBusy === 'save' ? 'Menyimpan...' : draftEditingId ? 'SIMPAN PERUBAHAN' : '＋ SIMPAN'}</button>
           {draftEditingId && <button type="button" className="preview-button" onClick={() => { setDraftEditingId(''); setDraftTitle(''); setDraftQuote(''); setDraftBackgroundId(''); setDraftMusicId(''); setDraftBackgroundFile(null); setDraftMusicFile(null); }}>Batal Edit</button>}
         </form>
-        <div className="pk-panel pk-history"><div className="pk-history-head"><div><div className="eyebrow">DAFTAR MATERI</div><h2>Antrean berkas</h2></div><span>{playlistRows.length} materi tersimpan</span></div>
+        <div className="pk-panel pk-history"><div className="pk-history-head"><div><div className="eyebrow">DAFTAR MATERI</div><h2>Checklist Musik Latar</h2></div><span>{playlistRows.length} kata bijak</span></div>
+        <div className="pk-music-check-summary"><span><i className="pk-dot missing"/>Belum ada musik: <strong>{playlistRows.filter(p => !p.music_asset_id).length}</strong></span><span><i className="pk-dot has-music"/>Sudah ada musik: <strong>{playlistRows.filter(p => Boolean(p.music_asset_id)).length}</strong></span><span><i className="pk-dot processed"/>Video selesai: <strong>{playlistRows.filter(p => p.status === 'completed').length}</strong></span></div>
+        <div className="pk-music-bulk"><label className="studio-label">Musik latar untuk {selectedMusicProjects.length} pilihan<select value={bulkMusicId} onChange={e => setBulkMusicId(e.target.value)}><option value="">Pilih musik latar…</option>{projectAssets.music.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label><button type="button" onClick={applyMusicToSelected} disabled={!selectedMusicProjects.length || !bulkMusicId || draftBusy !== ''}>{draftBusy === 'bulk-music' ? 'Memasang…' : 'Pasang ke pilihan'}</button><button type="button" className="pk-clear-selection" onClick={() => setSelectedMusicProjects([])} disabled={!selectedMusicProjects.length}>Batal pilih</button></div>
           <label className="pk-search-field"><span className="sr-only">Cari materi</span><span aria-hidden="true">⌕</span><input type="search" value={draftSearch} onChange={e => setDraftSearch(e.target.value)} placeholder="Cari judul atau isi kata bijak..." aria-label="Cari di daftar materi" /></label>
           {playlistRows.length === 0 ? <div className="music-empty">Belum ada materi di playlist ini. Isi formulir di atas untuk menambahkan materi.</div> : visibleDraftRows.length === 0 ? <div className="music-empty">Materi yang cocok dengan “{draftSearch}” tidak ditemukan.</div> : <div className="pk-project-list">{visibleDraftRows.map((project,index) => <article className="pk-project-row" key={project.id}>
-            <div className="pk-project-icon">{String(index+1).padStart(2,'0')}</div><div className="pk-project-copy"><strong>{project.title || 'Tanpa judul'}</strong><span>{project.category || classifyCategory((project.title || '') + ' ' + (project.quote_text || ''))} · {project.project_settings?.is_draft === false ? 'Narasi' : 'Berkas'} · {project.aspect_ratio || '9:16'} · {formatDate(project.created_at)}</span><small>{project.quote_text}</small><small>Video: {projectAssets.background.find(x => x.id === project.background_asset_id)?.name || 'Tanpa video'} · Musik: {projectAssets.music.find(x => x.id === project.music_asset_id)?.name || 'Tanpa musik'}</small></div>
+            <label className="pk-music-check"><input type="checkbox" checked={selectedMusicProjects.includes(project.id)} onChange={e => setSelectedMusicProjects(current => e.target.checked ? [...new Set([...current, project.id])] : current.filter(id => id !== project.id))} aria-label={'Pilih ' + (project.title || 'kata bijak') + ' untuk musik latar'} /><span>{String(index+1).padStart(2,'0')}</span></label><div className="pk-project-copy"><strong>{project.title || 'Tanpa judul'}</strong><span>{project.category || classifyCategory((project.title || '') + ' ' + (project.quote_text || ''))} · {project.project_settings?.is_draft === false ? 'Narasi' : 'Berkas'} · {project.aspect_ratio || '9:16'} · {formatDate(project.created_at)}</span><small>{project.quote_text}</small><small>Video: {projectAssets.background.find(x => x.id === project.background_asset_id)?.name || 'Tanpa video'} · Musik: {projectAssets.music.find(x => x.id === project.music_asset_id)?.name || 'Tanpa musik'}</small><span className="pk-music-statuses"><i className={'pk-music-pill ' + (project.music_asset_id ? 'has-music' : 'missing')}>{project.music_asset_id ? '✓ Sudah ada musik latar' : '○ Belum ada musik latar'}</i>{project.status === 'completed' && <i className="pk-music-pill processed">✓ Video selesai</i>}</span></div>
             <div className="pk-project-actions"><button type="button" onClick={() => editDraft(project)}>Edit</button><label className="pk-upload-action">Thumbnail<input type="file" accept="image/png,image/jpeg,image/webp" onChange={e => { const file=e.target.files?.[0]; e.target.value=''; attachThumbnail(project,file); }} /></label><button type="button" className="danger" disabled={draftBusy === project.id} onClick={() => deleteProject(project)}>Hapus</button>{project.project_settings?.is_draft !== false && <button type="button" disabled={Boolean(activeRenderId) || draftBusy !== '' || renderStates[project.id] === 'Selesai'} onClick={() => createDraftVideo(project)}>{renderStates[project.id] === 'Selesai' ? '✓ Selesai' : activeRenderId === project.id ? 'Memproses…' : '▶ Buat'}</button>}</div>
           </article>)}<div className="pk-empty-row">＋ Baris kosong — isi materi baru pada formulir di atas</div></div>}
         </div>

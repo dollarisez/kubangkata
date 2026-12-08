@@ -669,7 +669,7 @@ function App() {
         text_size: textSize,
         text_color: textColor,
         text_position: textPosition,
-        resolution: '1080x1920',
+        resolution: '1920x1080',
         fps: 30,
         loop_mode: 'seamless_adaptive',
         status: 'queued'
@@ -943,9 +943,9 @@ function App() {
 
             <aside className="preview-column">
               <div className="preview-panel">
-                <div className="preview-header"><div><span className="eyebrow">LIVE PREVIEW</span><h2>Tampilan video</h2></div><span className="ratio-badge">9:16</span></div>
-                <div className="phone-stage">
-                  <div className="phone-frame">
+                <div className="preview-header"><div><span className="eyebrow">LIVE PREVIEW</span><h2>Tampilan video</h2></div><span className="ratio-badge">16:9</span></div>
+                <div className="phone-stage landscape-stage">
+                  <div className="phone-frame landscape-frame">
                     {(videoMode === 'loop' ? videoUrl : sequenceVideos[previewSequenceIndex]?.url) ? <video ref={videoRef} className="preview-video" src={videoMode === 'loop' ? videoUrl : sequenceVideos[previewSequenceIndex]?.url} muted playsInline loop={videoMode === 'loop'} onEnded={() => { if (videoMode === 'sequence' && previewSequenceIndex < sequenceVideos.length - 1) setPreviewSequenceIndex(index => index + 1); }} /> : <div className="preview-placeholder"><div className="placeholder-orb"><Video size={25}/></div><strong>Preview video Anda</strong><span>Unggah video MP4 untuk melihat latar.</span></div>}
                     <div className="video-vignette"/>
                     <div className="quote-overlay" style={{position:'absolute',left:0,right:0,top:textPosition==='upper'?'34%':textPosition==='lower'?'64%':'54%',transform:'translateY(-50%)'}}>
@@ -953,14 +953,14 @@ function App() {
                       <p style={{fontSize:`clamp(13px, ${textSize/3.2}px, 32px)`,color:textColor==='gold'?'#ffbe23':textColor==='white'?'#ffffff':'#4ce1f0',WebkitTextStroke:'0.45px #10232b',textShadow:'2px 3px 0 #07121a, 0 3px 9px #000'}}>{playing ? typed : quote || 'Kata-kata bijak Anda akan tampil di sini.'}<span className={playing && typed.length < quote.length ? 'type-cursor visible' : 'type-cursor'}>|</span></p>
                       <div className="quote-brand"><span>Kubang</span><strong>Kata</strong><i>✒</i></div>
                     </div>
-                    <div className="phone-bottom"><span>SHORTS PREVIEW</span><span>● ● ●</span></div>
+                    <div className="phone-bottom"><span>VIDEO PREVIEW</span><span>● ● ●</span></div>
                   </div>
                 </div>
                 <div className="preview-controls"><button className={playing ? 'control-playing' : ''} onClick={playing ? stopPreview : startPreview}><Play size={15} fill="currentColor"/>{playing ? 'Sedang preview' : 'Putar preview'}</button><span><span className="live-dot"/> {playing ? 'LIVE' : 'SIAP'}</span></div>
                 <div className="preview-audio">{audioUrl ? <><Music2 size={15}/><div><strong>{audioFile?.name}</strong><span>{audioDuration ? formatTime(audioDuration) : 'Membaca durasi'}</span></div></> : <><Music2 size={15}/><div><strong>Belum ada musik</strong><span>Unggah MP3 untuk preview penuh</span></div></>}</div>
               </div>
 
-              <div className="output-card"><div className="output-heading"><Sparkles size={16}/><strong>Spesifikasi output</strong></div><div className="output-line"><span>Resolusi</span><b>1080 × 1920</b></div><div className="output-line"><span>Format</span><b>MP4 · H.264</b></div><div className="output-line"><span>Frame rate</span><b>30 FPS</b></div><div className="output-line"><span>Durasi</span><b>{audioDuration ? formatTime(audioDuration) : 'Mengikuti MP3'}</b></div><div className="output-line"><span>Loop video</span><b>Seamless adaptif</b></div><div className="output-line"><span>Audio</span><b>Track kontinu</b></div><div className="output-foot"><Gauge size={14}/> Mesin render akan memvalidasi kualitas loop sebelum ekspor.</div></div>
+              <div className="output-card"><div className="output-heading"><Sparkles size={16}/><strong>Spesifikasi output</strong></div><div className="output-line"><span>Resolusi</span><b>1920 × 1080</b></div><div className="output-line"><span>Format</span><b>MP4 · H.264</b></div><div className="output-line"><span>Frame rate</span><b>30 FPS</b></div><div className="output-line"><span>Durasi</span><b>{audioDuration ? formatTime(audioDuration) : 'Mengikuti MP3'}</b></div><div className="output-line"><span>Loop video</span><b>Seamless adaptif</b></div><div className="output-line"><span>Audio</span><b>Track kontinu</b></div><div className="output-foot"><Gauge size={14}/> Mesin render akan memvalidasi kualitas loop sebelum ekspor.</div></div>
             </aside>
           </div>
           {(activeNav === 'Hasil Video' || activeNav === 'Video OK') && <section className="panel standalone-history" id="render-output">

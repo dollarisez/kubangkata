@@ -331,9 +331,8 @@ def render_video(project, music_asset, background_asset, music_path, background_
 
     speed = int(project.get("typing_speed_ms") or 55)
     quote = project["quote_text"].strip()
-    if not quote:
-        raise RuntimeError("Teks kutipan kosong.")
-    speed = min(speed, max(18, int(duration * 1000 / len(quote))))
+    if quote:
+        speed = min(speed, max(18, int(duration * 1000 / len(quote))))
 
     overlay_list = make_typewriter_sequence(quote, speed, duration, workdir, project)
     subtitle_srt = make_subtitle_srt(music_path, duration, project, workdir)

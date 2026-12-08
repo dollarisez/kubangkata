@@ -152,7 +152,7 @@ def generate_quote_only_speech(title, quote, destination, voice="id-ID-GadisNeur
         subprocess.run([
             "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
             "-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=44100",
-            "-t", str(ACTIVE_NARRATION_DURATION), "-c:a", "pcm_s16le",
+            "-t", str(ACTIVE_NARRATION_DURATION), "-c:a", "libmp3lame", "-b:a", "128k",
             str(destination)
         ], check=True, capture_output=True, text=True, timeout=120)
         print(

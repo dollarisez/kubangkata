@@ -70,6 +70,7 @@ function App() {
   const [renderDownloadUrl, setRenderDownloadUrl] = useState('');
   const [category, setCategory] = useState('Kehidupan');
   const [quote, setQuote] = useState(SAMPLE_QUOTE);
+  const [subtitleCorrections, setSubtitleCorrections] = useState('');
   const [typingSpeed, setTypingSpeed] = useState(() => Math.max(25, Math.min(100, Number(readEditorPreference('typingSpeed', 55)) || 55)));
   const [textSize, setTextSize] = useState(() => Math.max(42, Math.min(96, Number(readEditorPreference('textSize', 72)) || 72)));
   const [textColor, setTextColor] = useState(() => ['cyan','white','gold'].includes(readEditorPreference('textColor','cyan')) ? readEditorPreference('textColor','cyan') : 'cyan');
@@ -586,6 +587,7 @@ function App() {
         user_id: userId,
         category,
         quote_text: quote.trim(),
+        project_settings: { subtitle_corrections: Object.fromEntries(subtitleCorrections.split(/\r?\n/).map(line => { const i = line.indexOf('='); return i > 0 ? [line.slice(0, i).trim().toLocaleLowerCase('id-ID'), line.slice(i + 1).trim()] : null; }).filter(item => item && item[0] && item[1])) },
         music_asset_id: musicAsset.id,
         background_asset_id: backgroundAsset.id,
         typing_speed_ms: typingSpeed,
@@ -850,6 +852,11 @@ function App() {
                   </label>
                 </div>
                 <div className="setting-chips"><span>Garis tepi gelap</span><span>Bayangan</span><span>Logo channel tetap</span></div>
+                <div className="subtitle-editor-fields">
+                  <div className="field-label">KOREKSI SUBTITLE AUDIO (OPSIONAL)</div>
+                  <textarea value={subtitleCorrections} onChange={e => setSubtitleCorrections(e.target.value)} rows={4} placeholder={'Kata salah=Kata benar\ncontoh: bahagya=bahagia'} />
+                  <small>Audio MP3 akan dikenali otomatis dan subtitle disinkronkan ke waktunya. Koreksi satu kata per baris dengan format salah=benar.</small>
+                </div>
               </div>
 
               <div className="notice-box"><CheckCircle2 size={17}/><p><strong>Video tersimpan di cloud.</strong> Setelah proses render selesai, hasil MP4 akan muncul otomatis di bagian Hasil Video saya.</p></div>

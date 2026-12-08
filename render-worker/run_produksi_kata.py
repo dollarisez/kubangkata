@@ -22,6 +22,7 @@ _original_process_job = engine.process_job
 ACTIVE_NARRATION_STYLE = "menasihati"
 ACTIVE_NARRATION_VOICE = "laras-cloned"
 ACTIVE_NARRATION_DURATION = 60
+ACTIVE_TYPEWRITER_ENABLED = True
 
 
 def remove_render_markers(text):
@@ -178,7 +179,7 @@ def generate_quote_only_speech(title, quote, destination, voice="id-ID-GadisNeur
 
 
 def process_kubangkata_job(job):
-    global ACTIVE_NARRATION_STYLE, ACTIVE_NARRATION_VOICE, ACTIVE_NARRATION_DURATION
+    global ACTIVE_NARRATION_STYLE, ACTIVE_NARRATION_VOICE, ACTIVE_NARRATION_DURATION, ACTIVE_TYPEWRITER_ENABLED
     rows = engine.api(
         "GET",
         "/rest/v1/produksi_kata_projects",
@@ -194,12 +195,14 @@ def process_kubangkata_job(job):
     ACTIVE_NARRATION_STYLE = settings.get("narration_style") or "menasihati"
     ACTIVE_NARRATION_VOICE = settings.get("narration_voice") or "laras-cloned"
     ACTIVE_NARRATION_DURATION = 180 if settings.get("canvas_ratio") == "16:9" else 60
+    ACTIVE_TYPEWRITER_ENABLED = settings.get("typing_effect_enabled", True) is not False
     try:
         return _original_process_job(job)
     finally:
         ACTIVE_NARRATION_STYLE = "menasihati"
         ACTIVE_NARRATION_VOICE = "laras-cloned"
         ACTIVE_NARRATION_DURATION = 60
+        ACTIVE_TYPEWRITER_ENABLED = True
 
 
 engine.generate_kata_bijak_speech = generate_quote_only_speech
@@ -227,7 +230,7 @@ def make_kubangkata_text_sequence(duration, folder, music_path, quote, project, 
         "text_color": settings.get("text_color", "white"),
         "text_position": settings.get("text_position", "center"),
     })
-    speed_ms = max(25, min(100, int(settings.get("typing_speed_ms", 55))))
+    speed_ms = max(25, min(100, int(settings.get("typing_speed_ms", 55)))) if settings.get("typing_effect_enabled", True) is not False else 1
     print(
         f"[TEXT] Produksi Kata: large typewriter text "
         f"size={text_project['text_size']} color={text_project['text_color']} "

@@ -358,16 +358,17 @@ export default function ProduksiKata({ session, supabase }) {
       setRenderStates(current => ({ ...current, ...Object.fromEntries(ready.map(project => [project.id, 'Dalam antrean'])) }));
       setBatchRenderIds(ready.map(project => project.id));
       setNotice(ready.length + ' video masuk antrean. Render akan berjalan satu per satu.');
+      await loadData();
     } catch (e) {
       if (insertedJobIds.length) await supabase.from('produksi_kata_render_jobs').delete().in('id', insertedJobIds).eq('user_id', userId);
       for (const project of updatedProjects) {
         const settings = typeof project.project_settings === 'string' ? (() => { try { return JSON.parse(project.project_settings); } catch { return {}; } })() : (project.project_settings || {});
         await supabase.from('produksi_kata_projects').update({ project_settings: settings, status: project.status || 'draft' }).eq('id', project.id).eq('user_id', userId);
       }
+      await loadData();
       setError('Gagal menyiapkan produksi massal: ' + (e.message || 'Kesalahan tidak diketahui.'));
     } finally {
       setDraftBusy('');
-      await loadData();
     }
   }
 
@@ -577,11 +578,16 @@ export default function ProduksiKata({ session, supabase }) {
         });
         if (allTerminal) {
           const completed = trackedIds.filter(id => latestByProject.get(id)?.status === 'completed').length;
-          const failed = trackedIds.length - completed;
+          const failedIds = trackedIds.filter(id => latestByProject.get(id)?.status === 'failed');
           setBatchRenderIds([]); setActiveRenderId('');
-          if (failed) setError(failed + ' dari ' + trackedIds.length + ' video gagal dibuat. Periksa status di daftar materi, lalu coba lagi.');
-          else setNotice('Selesai! Semua ' + completed + ' video tersimpan di Riwayat Kata Bijak.');
+          for (const id of failedIds) {
+            const project = projects.find(item => item.id === id);
+            const settings = typeof project?.project_settings === 'string' ? (() => { try { return JSON.parse(project.project_settings); } catch { return {}; } })() : (project?.project_settings || {});
+            await supabase.from('produksi_kata_projects').update({ project_settings: { ...settings, is_draft: true }, status: 'draft' }).eq('id', id).eq('user_id', userId);
+          }
           await loadData();
+          if (failedIds.length) setError(failedIds.length + ' dari ' + trackedIds.length + ' video gagal dibuat. Berkas yang gagal dikembalikan ke DRAFT agar bisa dicoba lagi.');
+          else setNotice('Selesai! Semua ' + completed + ' video tersimpan di Riwayat Kata Bijak.');
         }
       } else {
         const job = latestByProject.get(activeRenderId);

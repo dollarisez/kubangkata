@@ -257,26 +257,60 @@ def make_typewriter_sequence(text, speed_ms, duration, folder, project):
 
 
 def make_subtitle_srt(music_path, duration, project, folder):
-    """Transcribe Indonesian song vocals without VAD dropping sung phrases."""
-    # VAD is designed for ordinary speech and often classifies sustained or
-    # instrumental-backed singing as silence. Keep it disabled for song lyrics.
-    # The small model is a better accuracy/speed compromise than base for
-    # Indonesian vocals while remaining practical on a CPU worker.
-    model_name = os.getenv("WHISPER_MODEL", "small")
-    model = WhisperModel(model_name, device="cpu", compute_type="int8")
-    segments, _info = model.transcribe(
-        str(music_path),
-        language="id",
-        task="transcribe",
-        vad_filter=False,
-        word_timestamps=False,
-        beam_size=5,
-        best_of=5,
-        temperature=0,
-        condition_on_previous_text=False,
-        no_speech_threshold=0.8,
-    )
-    corrections = (project.get("project_settings") or {}).get("subtitle_corrections") or {}
+    """Reuse saved subtitle cues or transcribe Indonesian vocals on the first render."""
+    settings = project.get("project_settings") or {}
+    saved_cues = settings.get("subtitle_cues")
+    entries = []
+
+    if isinstance(saved_cues, list) and saved_cues:
+        for cue in saved_cues:
+            if not isinstance(cue, dict):
+                continue
+            try:
+                start = max(0.0, float(cue.get("start", 0)))
+                end = min(float(duration), float(cue.get("end", 0)))
+            except (TypeError, ValueError):
+                continue
+            text = str(cue.get("text") or "").strip()
+            if end > start and text:
+                entries.append((start, end, text))
+        print(f"[SUBTITLE] Memakai {len(entries)} baris subtitle yang sudah diedit/disimpan.", flush=True)
+    else:
+        # VAD is disabled because it can classify sustained or instrumental-backed
+        # singing as silence and drop Indonesian lyric phrases.
+        model_name = os.getenv("WHISPER_MODEL", "small")
+        model = WhisperModel(model_name, device="cpu", compute_type="int8")
+        segments, _info = model.transcribe(
+            str(music_path),
+            language="id",
+            task="transcribe",
+            vad_filter=False,
+            word_timestamps=False,
+            beam_size=5,
+            best_of=5,
+            temperature=0,
+            condition_on_previous_text=False,
+            no_speech_threshold=0.8,
+        )
+        corrections = settings.get("subtitle_corrections") or {}
+        import re
+
+        def replace_word(match):
+            token = match.group(0)
+            replacement = corrections.get(token.casefold())
+            if replacement and token[:1].isupper():
+                replacement = replacement[:1].upper() + replacement[1:]
+            return replacement or token
+
+        for segment in segments:
+            start = max(0.0, float(segment.start))
+            end = min(float(duration), float(segment.end))
+            text = str(segment.text or "").strip()
+            if end <= start or not text:
+                continue
+            text = re.sub(r"[\\w'-]+", replace_word, text, flags=re.UNICODE)
+            entries.append((start, end, text))
+        print(f"[SUBTITLE] model={model_name} menghasilkan {len(entries)} segmen subtitle.", flush=True)
 
     def stamp(seconds):
         milliseconds = max(0, round(float(seconds) * 1000))
@@ -285,30 +319,14 @@ def make_subtitle_srt(music_path, duration, project, folder):
         seconds_part, millis = divmod(remainder, 1000)
         return f"{hours:02d}:{minutes:02d}:{seconds_part:02d},{millis:03d}"
 
-    entries = []
-    for segment in segments:
-        start = max(0.0, float(segment.start))
-        end = min(float(duration), float(segment.end))
-        text = str(segment.text or "").strip()
-        if end <= start or not text:
-            continue
-        import re
-        def replace_word(match):
-            token = match.group(0)
-            replacement = corrections.get(token.casefold())
-            if replacement and token[:1].isupper():
-                replacement = replacement[:1].upper() + replacement[1:]
-            return replacement or token
-        text = re.sub(r"[\w'-]+", replace_word, text, flags=re.UNICODE)
-        entries.append((start, end, text))
-
     srt_path = folder / "subtitles.srt"
     with srt_path.open("w", encoding="utf-8") as handle:
         for index, (start, end, text) in enumerate(entries, start=1):
-            handle.write(f"{index}\n{stamp(start)} --> {stamp(end)}\n{text}\n\n")
-    print(f"[SUBTITLE] model={model_name} menghasilkan {len(entries)} segmen subtitle.", flush=True)
-    return srt_path if entries else None
-
+            handle.write(f"{index}\\n{stamp(start)} --> {stamp(end)}\\n{text}\\n\\n")
+    return (srt_path if entries else None), [
+        {"start": round(start, 3), "end": round(end, 3), "text": text}
+        for start, end, text in entries
+    ]
 
 
 def render_video(project, music_asset, background_asset, music_path, background_path, output_path, workdir, job_id, background_paths=None, background_durations=None):
@@ -349,7 +367,7 @@ def render_video(project, music_asset, background_asset, music_path, background_
         speed = min(speed, max(18, int(duration * 1000 / len(quote))))
 
     overlay_list = make_typewriter_sequence(quote, speed, duration, workdir, project)
-    subtitle_srt = make_subtitle_srt(music_path, duration, project, workdir)
+    subtitle_srt, subtitle_cues = make_subtitle_srt(music_path, duration, project, workdir)
 
     command = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-nostats", "-progress", "pipe:1", "-y"]
     for path in paths:
@@ -430,7 +448,7 @@ def render_video(project, music_asset, background_asset, music_path, background_
     return_code = process.wait(timeout=1800)
     if return_code != 0:
         raise RuntimeError(f"FFmpeg gagal (kode {return_code}): {stderr[-2500:]}")
-    return duration
+    return duration, subtitle_cues
 
 def process_job(job):
     job_id, project_id = job["job_id"], job["project_id"]
@@ -478,11 +496,16 @@ def process_job(job):
             if settings.get("background_mode") != "sequence":
                 background_durations.append(probe_duration(background_path))
             db_patch("render_jobs", {"id": job_id}, {"progress": 10 + int((index + 1) / len(background_assets) * 5)})
-        duration = render_video(
+        duration, subtitle_cues = render_video(
             project, music_asset, background_assets[0], music_path, background_paths[0],
             output_path, folder, job_id, background_paths=background_paths,
             background_durations=background_durations
         )
+        # Simpan teks dan timing hasil transkripsi agar pengguna dapat mengedit
+        # setiap baris pada render berikutnya tanpa transkripsi ulang.
+        updated_settings = dict(settings)
+        updated_settings["subtitle_cues"] = subtitle_cues
+        db_patch("video_projects", {"id": project_id}, {"project_settings": updated_settings})
         db_patch("render_jobs", {"id": job_id}, {"progress": 90})
         # Gunakan path unik per job agar render ulang proyek yang sama tidak
         # berbenturan dengan objek MP4 hasil render sebelumnya di Supabase Storage.

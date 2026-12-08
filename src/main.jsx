@@ -70,6 +70,7 @@ function App() {
   const [renderDownloadUrl, setRenderDownloadUrl] = useState('');
   const [category, setCategory] = useState('Kehidupan');
   const [editingProject, setEditingProject] = useState(null);
+  const [editingLoadMessage, setEditingLoadMessage] = useState('');
   const [quote, setQuote] = useState(SAMPLE_QUOTE);
   const [subtitleCorrections, setSubtitleCorrections] = useState('');
   const [typingSpeed, setTypingSpeed] = useState(() => Math.max(25, Math.min(100, Number(readEditorPreference('typingSpeed', 55)) || 55)));
@@ -349,6 +350,9 @@ function App() {
   const editProject = async (project) => {
     if (!session?.user?.id || !supabase) return;
     setProjectActionBusy(project.id); setThumbnailNotice('');
+    setEditingLoadMessage('Memuat data video dan media sumber…');
+    setActiveNav('Buat Video');
+    window.setTimeout(() => document.getElementById('quote-editor')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80);
     try {
       const {data:fullProject,error:projectError}=await supabase.from('video_projects').select('*').eq('id',project.id).eq('user_id',session.user.id).maybeSingle();
       if(projectError||!fullProject)throw new Error(projectError?.message||'Data proyek tidak ditemukan.');
@@ -381,8 +385,8 @@ function App() {
       setAudioFile(musicFile);setAudioUrl(URL.createObjectURL(musicFile));setAudioDuration(Number(music?.duration_seconds)||null);
       setVideoError('');setAudioError('');setRenderSubmission(null);setRenderError('');setRenderDownloadUrl('');
       setNotice('Mode edit aktif. Ubah semua bagian yang diperlukan, lalu klik Simpan & Render Ulang.');
-      setActiveNav('Buat Video');window.setTimeout(()=>document.getElementById('quote-editor')?.scrollIntoView({behavior:'smooth',block:'start'}),80);
-    }catch(error){setThumbnailNotice('Gagal membuka editor video: '+(error.message||'Kesalahan tidak diketahui.'));}
+      setEditingLoadMessage('');
+    }catch(error){setEditingLoadMessage('Gagal membuka editor: '+(error.message||'Kesalahan tidak diketahui.'));}
     finally{setProjectActionBusy('');}
   };
 
@@ -852,7 +856,7 @@ function App() {
 
           <div id="quote-editor" className={`workspace-grid ${activeNav !== "Buat Video" ? "history-mode-hidden" : ""}`}>
             <section className="editor-column">
-              {editingProject && <div className="inline-notice" style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:12}}><span><strong>EDIT VIDEO</strong> · {editingProject.quote_text || 'Video tanpa judul'}</span><button type="button" className="button-secondary" onClick={() => { stopPreview(); setEditingProject(null); setQuote(''); setCategory('Kehidupan'); setVideoFile(null); setVideoUrl(''); setVideoDuration(null); setSequenceVideos([]); setAudioFile(null); setAudioUrl(''); setAudioDuration(null); setSubtitleCorrections(''); setNotice('Mode edit dibatalkan.'); }}>Batal Edit</button></div>}
+              {(editingProject || editingLoadMessage) && <div className="inline-notice" style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:12}}><span>{editingLoadMessage ? editingLoadMessage : <><strong>EDIT VIDEO</strong> · {editingProject.quote_text || 'Video tanpa judul'}</>}</span>{editingProject && <button type="button" className="button-secondary" onClick={() => { stopPreview(); setEditingProject(null); setEditingLoadMessage(''); setQuote(''); setCategory('Kehidupan'); setVideoFile(null); setVideoUrl(''); setVideoDuration(null); setSequenceVideos([]); setAudioFile(null); setAudioUrl(''); setAudioDuration(null); setSubtitleCorrections(''); setNotice('Mode edit dibatalkan.'); }}>Batal Edit</button>}</div>}
               <div className="panel" id="video-category">
                 <div className="panel-heading"><div className="step-number">01</div><div><h2>Kategori video</h2><p>Pilih kategori untuk mengelompokkan hasil video.</p></div></div>
                 <label className="field-label">KATEGORI KONTEN</label>

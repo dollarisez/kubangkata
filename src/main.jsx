@@ -349,45 +349,96 @@ function App() {
 
   const editProject = async (project) => {
     if (!session?.user?.id || !supabase) return;
-    setProjectActionBusy(project.id); setThumbnailNotice('');
-    setEditingLoadMessage('Memuat data video dan media sumber…');
+    setProjectActionBusy(project.id);
+    setThumbnailNotice('');
+    setEditingLoadMessage('Membuka data proyek…');
+    setEditingProject(null);
+    setVideoFile(null); setVideoUrl(''); setVideoDuration(null);
+    setSequenceVideos([]); setAudioFile(null); setAudioUrl(''); setAudioDuration(null);
+    setRenderSubmission(null); setRenderError(''); setRenderDownloadUrl('');
     setActiveNav('Buat Video');
     window.setTimeout(() => document.getElementById('quote-editor')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80);
     try {
-      const {data:fullProject,error:projectError}=await supabase.from('video_projects').select('*').eq('id',project.id).eq('user_id',session.user.id).maybeSingle();
-      if(projectError||!fullProject)throw new Error(projectError?.message||'Data proyek tidak ditemukan.');
-      const settings=fullProject.project_settings||{};
-      const sequence=Array.isArray(settings.background_sequence)?[...settings.background_sequence].sort((a,b)=>Number(a.order||0)-Number(b.order||0)):[];
-      const ids=[...new Set([fullProject.music_asset_id,fullProject.background_asset_id,...sequence.map(x=>x.asset_id)].filter(Boolean))];
-      const {data:assets,error:assetsError}=await supabase.from('media_assets').select('id,asset_type,storage_bucket,storage_path,original_name,mime_type,duration_seconds,file_size_bytes').in('id',ids).eq('user_id',session.user.id);
-      if(assetsError)throw assetsError;
-      const byId=new Map((assets||[]).map(x=>[x.id,x]));
-      const toFile=async asset=>{
-        if(!asset)throw new Error('Media sumber tidak ditemukan.');
-        const {data:signed,error}=await supabase.storage.from(asset.storage_bucket).createSignedUrl(asset.storage_path,1800);
-        if(error||!signed?.signedUrl)throw new Error('Gagal membuka '+(asset.original_name||'media')+': '+(error?.message||'URL tidak tersedia.'));
-        const response=await fetch(signed.signedUrl); if(!response.ok)throw new Error('Gagal mengunduh '+(asset.original_name||'media')+'.');
-        const blob=await response.blob(); return new File([blob],asset.original_name||'media',{type:asset.mime_type||blob.type||'application/octet-stream'});
+      const { data: fullProject, error: projectError } = await supabase.from('video_projects')
+        .select('*').eq('id', project.id).eq('user_id', session.user.id).maybeSingle();
+      if (projectError || !fullProject) throw new Error(projectError?.message || 'Data proyek tidak ditemukan.');
+
+      const settings = fullProject.project_settings || {};
+      const sequence = Array.isArray(settings.background_sequence)
+        ? [...settings.background_sequence].sort((a, b) => Number(a.order || 0) - Number(b.order || 0))
+        : [];
+
+      // Isi seluruh data teks dan pengaturan lebih dulu agar editor tidak tampak kosong
+      // ketika file media yang besar masih sedang diunduh.
+      setEditingProject(fullProject);
+      setCategory(fullProject.category || 'Kehidupan');
+      setQuote(fullProject.quote_text || '');
+      setSubtitleCorrections(Object.entries(settings.subtitle_corrections || {}).map(([a, b]) => a + '=' + b).join('\n'));
+      setTypingSpeed(Number(fullProject.typing_speed_ms) || 55);
+      setTextSize(Number(fullProject.text_size) || 72);
+      setTextColor(['cyan', 'white', 'gold'].includes(fullProject.text_color) ? fullProject.text_color : 'cyan');
+      setTextPosition(['upper', 'center', 'lower'].includes(fullProject.text_position) ? fullProject.text_position : 'center');
+      const mode = settings.background_mode === 'sequence' ? 'sequence' : 'loop';
+      setVideoMode(mode);
+      setCrossfadeSeconds(Number(settings.crossfade_seconds) || 0.5);
+      setNotice('Data proyek berhasil dimuat. Sedang mengambil file musik dan video latar…');
+      setEditingLoadMessage('Data proyek dimuat. Mengunduh file musik dan video latar…');
+
+      const ids = [...new Set([fullProject.music_asset_id, fullProject.background_asset_id, ...sequence.map(x => x.asset_id)].filter(Boolean))];
+      if (!ids.length) throw new Error('ID media sumber tidak tersimpan pada proyek ini.');
+      const { data: assets, error: assetsError } = await supabase.from('media_assets')
+        .select('id, asset_type, storage_bucket, storage_path, original_name, mime_type, duration_seconds, file_size_bytes')
+        .in('id', ids).eq('user_id', session.user.id);
+      if (assetsError) throw assetsError;
+      const byId = new Map((assets || []).map(asset => [asset.id, asset]));
+      const toFile = async (asset) => {
+        if (!asset) throw new Error('Data media sumber tidak ditemukan di database.');
+        const { data: signed, error } = await supabase.storage.from(asset.storage_bucket).createSignedUrl(asset.storage_path, 1800);
+        if (error || !signed?.signedUrl) throw new Error('Gagal membuka ' + (asset.original_name || 'media') + ': ' + (error?.message || 'URL tidak tersedia.'));
+        const response = await fetch(signed.signedUrl);
+        if (!response.ok) throw new Error('Gagal mengunduh ' + (asset.original_name || 'media') + ' (HTTP ' + response.status + ').');
+        const blob = await response.blob();
+        return new File([blob], asset.original_name || 'media', { type: asset.mime_type || blob.type || 'application/octet-stream' });
       };
-      const music=byId.get(fullProject.music_asset_id),musicFile=await toFile(music);
-      const mode=settings.background_mode==='sequence'?'sequence':'loop';
-      let bgFile=null,bgUrl='',bgDuration=null,seq=[];
-      if(mode==='loop'){const bg=byId.get(fullProject.background_asset_id);bgFile=await toFile(bg);bgUrl=URL.createObjectURL(bgFile);bgDuration=Number(bg.duration_seconds)||null;}
-      else{for(const entry of sequence){const asset=byId.get(entry.asset_id),file=await toFile(asset);seq.push({id:crypto.randomUUID(),file,url:URL.createObjectURL(file),duration:Number(entry.duration_seconds||asset?.duration_seconds)||null});}}
-      if(videoUrl)URL.revokeObjectURL(videoUrl);if(audioUrl)URL.revokeObjectURL(audioUrl);
-      setEditingProject(fullProject);setCategory(fullProject.category||'Kehidupan');setQuote(fullProject.quote_text||'');
-      setSubtitleCorrections(Object.entries(settings.subtitle_corrections||{}).map(([a,b])=>a+'='+b).join('\n'));
-      setTypingSpeed(Number(fullProject.typing_speed_ms)||55);setTextSize(Number(fullProject.text_size)||72);
-      setTextColor(['cyan','white','gold'].includes(fullProject.text_color)?fullProject.text_color:'cyan');
-      setTextPosition(['upper','center','lower'].includes(fullProject.text_position)?fullProject.text_position:'center');
-      setVideoMode(mode);setCrossfadeSeconds(Number(settings.crossfade_seconds)||0.5);
-      setVideoFile(bgFile);setVideoUrl(bgUrl);setVideoDuration(bgDuration);setSequenceVideos(seq);
-      setAudioFile(musicFile);setAudioUrl(URL.createObjectURL(musicFile));setAudioDuration(Number(music?.duration_seconds)||null);
-      setVideoError('');setAudioError('');setRenderSubmission(null);setRenderError('');setRenderDownloadUrl('');
-      setNotice('Mode edit aktif. Ubah semua bagian yang diperlukan, lalu klik Simpan & Render Ulang.');
+
+      const musicAsset = byId.get(fullProject.music_asset_id);
+      const mediaFiles = await Promise.all([
+        toFile(musicAsset),
+        ...(mode === 'loop'
+          ? [toFile(byId.get(fullProject.background_asset_id))]
+          : sequence.map(entry => toFile(byId.get(entry.asset_id))))
+      ]);
+      const musicFile = mediaFiles[0];
+      let bgFile = null;
+      let bgUrl = '';
+      let bgDuration = null;
+      let seq = [];
+      if (mode === 'loop') {
+        bgFile = mediaFiles[1];
+        bgUrl = URL.createObjectURL(bgFile);
+        bgDuration = Number(byId.get(fullProject.background_asset_id)?.duration_seconds) || null;
+      } else {
+        seq = sequence.map((entry, index) => {
+          const asset = byId.get(entry.asset_id);
+          const file = mediaFiles[index + 1];
+          return { id: crypto.randomUUID(), file, url: URL.createObjectURL(file), duration: Number(entry.duration_seconds || asset?.duration_seconds) || null };
+        });
+      }
+
+      if (videoUrl) URL.revokeObjectURL(videoUrl);
+      if (audioUrl) URL.revokeObjectURL(audioUrl);
+      setVideoFile(bgFile); setVideoUrl(bgUrl); setVideoDuration(bgDuration);
+      setSequenceVideos(seq);
+      setAudioFile(musicFile); setAudioUrl(URL.createObjectURL(musicFile));
+      setAudioDuration(Number(musicAsset?.duration_seconds) || null);
+      setVideoError(''); setAudioError('');
+      setNotice('Mode edit aktif. Semua data dan media sumber berhasil dimuat. Ubah bagian yang diperlukan, lalu klik Simpan & Render Ulang.');
       setEditingLoadMessage('');
-    }catch(error){setEditingLoadMessage('Gagal membuka editor: '+(error.message||'Kesalahan tidak diketahui.'));}
-    finally{setProjectActionBusy('');}
+    } catch (error) {
+      setEditingLoadMessage('Data proyek terbuka, tetapi media gagal dimuat: ' + (error.message || 'Kesalahan tidak diketahui.'));
+    } finally {
+      setProjectActionBusy('');
+    }
   };
 
   const deleteProject = async (project) => {

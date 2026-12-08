@@ -29,6 +29,14 @@ function formatTime(seconds) {
   return `${m}:${String(s).padStart(2, '0')}`;
 }
 
+function formatSubtitleTime(seconds) {
+  const milliseconds = Math.max(0, Math.round(Number(seconds || 0) * 1000));
+  const minutes = Math.floor(milliseconds / 60000);
+  const secondsPart = Math.floor(milliseconds / 1000) % 60;
+  const millis = milliseconds % 1000;
+  return `${String(minutes).padStart(2, '0')}:${String(secondsPart).padStart(2, '0')}.${String(millis).padStart(3, '0')}`;
+}
+
 function makeDownloadName(project, suffix = '') {
   const title = String(project?.quote_text || project?.category || 'video-kubangkata')
     .normalize('NFKD')
@@ -73,6 +81,7 @@ function App() {
   const [editingLoadMessage, setEditingLoadMessage] = useState('');
   const [quote, setQuote] = useState(SAMPLE_QUOTE);
   const [subtitleCorrections, setSubtitleCorrections] = useState('');
+  const [subtitleCues, setSubtitleCues] = useState([]);
   const [typingSpeed, setTypingSpeed] = useState(() => Math.max(25, Math.min(100, Number(readEditorPreference('typingSpeed', 55)) || 55)));
   const [textSize, setTextSize] = useState(() => Math.max(42, Math.min(96, Number(readEditorPreference('textSize', 72)) || 72)));
   const [textColor, setTextColor] = useState(() => ['cyan','white','gold'].includes(readEditorPreference('textColor','cyan')) ? readEditorPreference('textColor','cyan') : 'cyan');
@@ -375,6 +384,7 @@ function App() {
       setCategory(fullProject.category || 'Kehidupan');
       setQuote(fullProject.quote_text || '');
       setSubtitleCorrections(Object.entries(settings.subtitle_corrections || {}).map(([a, b]) => a + '=' + b).join('\n'));
+      setSubtitleCues(Array.isArray(settings.subtitle_cues) ? settings.subtitle_cues.map(cue => ({ start: Number(cue.start) || 0, end: Number(cue.end) || 0, text: String(cue.text || '') })) : []);
       setTypingSpeed(Number(fullProject.typing_speed_ms) || 55);
       setTextSize(Number(fullProject.text_size) || 72);
       setTextColor(['cyan', 'white', 'gold'].includes(fullProject.text_color) ? fullProject.text_color : 'cyan');
@@ -747,6 +757,7 @@ function App() {
       }).filter(item => item && item[0] && item[1]));
       const projectSettings = {
         subtitle_corrections: subtitleCorrectionsMap,
+        subtitle_cues: Array.isArray(subtitleCues) ? subtitleCues.map(cue => ({ start: Number(cue.start), end: Number(cue.end), text: String(cue.text || '').trim() })).filter(cue => Number.isFinite(cue.start) && Number.isFinite(cue.end) && cue.end > cue.start && cue.text) : [],
         background_mode: videoMode,
         background_sequence: backgroundAssets.map(item => ({ asset_id: item.id, order: item.order, duration_seconds: item.duration_seconds })),
         crossfade_seconds: Number(crossfadeSeconds)
@@ -1010,11 +1021,28 @@ function App() {
               </div>
 
               <div className="panel" id="subtitle-corrections">
-                <div className="panel-heading"><div><h2>Koreksi subtitle</h2><p>Perbaiki kata yang salah dikenali dari audio.</p></div></div>
+                <div className="panel-heading"><div><h2>Edit Subtitle</h2><p>Perbaiki teks subtitle yang sudah dikenali dari audio. Waktu tampil tetap mengikuti audio.</p></div></div>
+                {subtitleCues.length > 0 ? (
+                  <div className="subtitle-cue-list">
+                    <div className="subtitle-cue-summary">{subtitleCues.length} baris subtitle · waktu terkunci agar tetap sinkron</div>
+                    {subtitleCues.map((cue, index) => (
+                      <div className="subtitle-cue-row" key={index}>
+                        <div className="subtitle-cue-time">{formatSubtitleTime(cue.start)} – {formatSubtitleTime(cue.end)}</div>
+                        <textarea aria-label={'Teks subtitle ' + (index + 1)} rows={2} value={cue.text} onChange={event => setSubtitleCues(current => current.map((item, itemIndex) => itemIndex === index ? { ...item, text: event.target.value } : item))} />
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="subtitle-cue-empty">
+                    {editingProject
+                      ? 'Subtitle video lama belum memiliki data teks yang tersimpan. Klik Simpan & Render Ulang satu kali agar sistem membuat dan menyimpan daftar subtitle. Setelah selesai, buka Edit Subtitle lagi untuk membetulkan setiap baris.'
+                      : 'Subtitle akan dibuat otomatis dari audio saat render pertama. Setelah video selesai, buka Edit Subtitle untuk membetulkan teks per baris.'}
+                  </div>
+                )}
                 <div className="subtitle-editor-fields">
-                  <div className="field-label">KOREKSI SUBTITLE AUDIO (OPSIONAL)</div>
-                  <textarea value={subtitleCorrections} onChange={e => setSubtitleCorrections(e.target.value)} rows={4} placeholder={'Kata salah=Kata benar\ncontoh: bahagya=bahagia'} />
-                  <small>Audio MP3 akan dikenali otomatis dan subtitle disinkronkan ke waktunya. Koreksi satu kata per baris dengan format salah=benar.</small>
+                  <div className="field-label">KOREKSI OTOMATIS KATA (OPSIONAL)</div>
+                  <textarea value={subtitleCorrections} onChange={e => setSubtitleCorrections(e.target.value)} rows={3} placeholder={'Kata salah=Kata benar\ncontoh: bahagya=bahagia'} />
+                  <small>Dipakai saat sistem membuat subtitle pertama kali. Format satu koreksi per baris: kata salah=kata benar.</small>
                 </div>
               </div>
 

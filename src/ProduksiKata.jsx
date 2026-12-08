@@ -76,6 +76,7 @@ export default function ProduksiKata({ session, supabase }) {
   const [voice, setVoice] = useState('laras-cloned');
   const [narrationStyle, setNarrationStyle] = useState('menasihati');
   const [typingSpeed, setTypingSpeed] = useState(55);
+  const [typingEffectEnabled, setTypingEffectEnabled] = useState(true);
   const [textSize, setTextSize] = useState(80);
   const [textColor, setTextColor] = useState('white');
   const [textPosition, setTextPosition] = useState('center');
@@ -221,7 +222,7 @@ export default function ProduksiKata({ session, supabase }) {
       const settings = {
         editor_version: 1, canvas_ratio: ratio, workflow_type: 'kata_bijak', is_draft: false,
         narration_voice: voice, narration_style: narrationStyle, karaoke_mode: 'word',
-        typing_speed_ms: typingSpeed, text_size: textSize, text_color: textColor, text_position: textPosition
+        typing_speed_ms: typingSpeed, typing_effect_enabled: typingEffectEnabled, text_size: textSize, text_color: textColor, text_position: textPosition
       };
       const projectId = editingProjectId || crypto.randomUUID();
       const projectResult = editingProjectId
@@ -332,7 +333,7 @@ export default function ProduksiKata({ session, supabase }) {
           editor_version: 1, canvas_ratio: draftRatio, workflow_type: 'kata_bijak',
           is_draft: true, narration_voice: draftVoice,
           narration_style: draftNarrationStyle, karaoke_mode: 'word',
-          typing_speed_ms: typingSpeed, text_size: textSize, text_color: textColor, text_position: textPosition
+          typing_speed_ms: typingSpeed, typing_effect_enabled: typingEffectEnabled, text_size: textSize, text_color: textColor, text_position: textPosition
         },
         status: 'queued'
       };
@@ -355,7 +356,7 @@ export default function ProduksiKata({ session, supabase }) {
     setRatio(project.aspect_ratio || settings.canvas_ratio || '9:16');
     setVoice(settings.narration_voice || 'laras-cloned');
     setNarrationStyle(settings.narration_style || 'menasihati');
-    setTypingSpeed(Number(settings.typing_speed_ms || 55)); setTextSize(Number(settings.text_size || 80));
+    setTypingSpeed(Number(settings.typing_speed_ms || 55)); setTypingEffectEnabled(settings.typing_effect_enabled !== false); setTextSize(Number(settings.text_size || 80));
     setTextColor(settings.text_color || 'white'); setTextPosition(settings.text_position || 'center');
     setBackgroundId(project.background_asset_id || ''); setMusicId(project.music_asset_id || '');
     setTab('narasi'); setError(''); setNotice('Edit riwayat produksi. Simpan untuk merender ulang video dengan perubahan terbaru.');
@@ -364,7 +365,7 @@ export default function ProduksiKata({ session, supabase }) {
 
   function cancelHistoryEdit() {
     setEditingProjectId(''); setTitle(''); setQuote(''); setRatio('9:16'); setVoice('laras-cloned');
-    setNarrationStyle('menasihati'); setTypingSpeed(55); setTextSize(80); setTextColor('white'); setTextPosition('center');
+    setNarrationStyle('menasihati'); setTypingSpeed(55); setTypingEffectEnabled(true); setTextSize(80); setTextColor('white'); setTextPosition('center');
     setBackgroundId(''); setMusicId(''); setError(''); setNotice('Edit dibatalkan.');
   }
 
@@ -492,7 +493,7 @@ export default function ProduksiKata({ session, supabase }) {
           <div className="pk-ratios"><button type="button" className={ratio === '9:16' ? 'selected' : ''} onClick={() => setRatio('9:16')}>9:16 <small>Vertikal · Shorts</small></button><button type="button" className={ratio === '16:9' ? 'selected' : ''} onClick={() => setRatio('16:9')}>16:9 <small>Horizontal · Maks. 3 menit</small></button></div>
           <p className="studio-footnote">Durasi mengikuti suara narasi. 9:16 maksimal 60 detik; 16:9 maksimal 3 menit.</p>
           <div className="studio-section-title"><span>03 / TAMPILAN TEKS</span><strong>Tulisan besar di video</strong></div>
-          <label className="studio-label">Kecepatan efek ketik: {typingSpeed} ms per huruf<input type="range" min="25" max="100" step="5" value={typingSpeed} onChange={e => setTypingSpeed(Number(e.target.value))} /></label>
+          <label className="studio-label">Efek tulisan mengetik<select value={typingEffectEnabled ? "on" : "off"} onChange={e => setTypingEffectEnabled(e.target.value === "on")}><option value="on">ON — tulisan muncul bertahap</option><option value="off">OFF — tulisan langsung tampil</option></select></label>{typingEffectEnabled && <label className="studio-label">Kecepatan efek ketik: {typingSpeed} ms per huruf<input type="range" min="25" max="100" step="5" value={typingSpeed} onChange={e => setTypingSpeed(Number(e.target.value))} /></label>}
           <label className="studio-label">Ukuran teks: {textSize}px<input type="range" min="42" max="96" step="2" value={textSize} onChange={e => setTextSize(Number(e.target.value))} /></label>
           <div className="pk-berkas-grid">
             <label className="studio-label">Warna teks<select value={textColor} onChange={e => setTextColor(e.target.value)}><option value="white">Putih</option><option value="cyan">Biru toska</option><option value="gold">Emas</option></select></label>
@@ -536,7 +537,7 @@ export default function ProduksiKata({ session, supabase }) {
             <label className="studio-label">Suara narasi<select value={draftVoice} onChange={e => setDraftVoice(e.target.value)}><option value="none">Tanpa suara narasi</option><option value="id-ID-GadisNeural">Perempuan — Gadis Neural</option><option value="id-ID-ArdiNeural">Laki-laki — Ardi Neural</option><option value="laras-female-cloned" disabled={!voiceSamples.female}>Kloning perempuan</option><option value="laras-male-cloned" disabled={!voiceSamples.male}>Kloning laki-laki</option></select></label>
           </div>
           <div className="studio-section-title"><span>TAMPILAN TEKS</span><strong>Tulisan besar di video</strong></div>
-          <label className="studio-label">Kecepatan efek ketik: {typingSpeed} ms per huruf<input type="range" min="25" max="100" step="5" value={typingSpeed} onChange={e => setTypingSpeed(Number(e.target.value))} /></label>
+          <label className="studio-label">Efek tulisan mengetik<select value={typingEffectEnabled ? "on" : "off"} onChange={e => setTypingEffectEnabled(e.target.value === "on")}><option value="on">ON — tulisan muncul bertahap</option><option value="off">OFF — tulisan langsung tampil</option></select></label>{typingEffectEnabled && <label className="studio-label">Kecepatan efek ketik: {typingSpeed} ms per huruf<input type="range" min="25" max="100" step="5" value={typingSpeed} onChange={e => setTypingSpeed(Number(e.target.value))} /></label>}
           <label className="studio-label">Ukuran teks: {textSize}px<input type="range" min="42" max="96" step="2" value={textSize} onChange={e => setTextSize(Number(e.target.value))} /></label>
           <div className="pk-berkas-grid">
             <label className="studio-label">Warna teks<select value={textColor} onChange={e => setTextColor(e.target.value)}><option value="white">Putih</option><option value="cyan">Biru toska</option><option value="gold">Emas</option></select></label>

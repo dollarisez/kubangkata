@@ -173,6 +173,19 @@ export default function ProduksiKata({ session, supabase }) {
       thumbnail: { bucket: BUCKETS.thumbnail, valid: ['image/jpeg','image/png','image/webp'].includes(file.type), max: 10 * 1024 * 1024, mime: file.type || 'image/jpeg' }
     }[type];
     if (!config.valid) throw new Error('Format file tidak sesuai.');
+    if (type === 'music') {
+      const duration = await new Promise((resolve, reject) => {
+        const audio = new Audio();
+        const objectUrl = URL.createObjectURL(file);
+        audio.preload = 'metadata';
+        audio.onloadedmetadata = () => { URL.revokeObjectURL(objectUrl); resolve(audio.duration); };
+        audio.onerror = () => { URL.revokeObjectURL(objectUrl); reject(new Error('Durasi musik tidak dapat dibaca. Pastikan file audio valid.')); };
+        audio.src = objectUrl;
+      });
+      if (!Number.isFinite(duration) || duration < 120 || duration > 360) {
+        throw new Error('Musik latar harus berdurasi 2 sampai 6 menit. Durasi file ini ' + Math.round(duration) + ' detik.');
+      }
+    }
     if (file.size > config.max) throw new Error('Ukuran file melewati batas yang diizinkan.');
     const safeName = file.name.normalize('NFKD').replace(/[^a-zA-Z0-9._-]+/g, '-').replace(/^-+|-+$/g, '') || type;
     const assetId = crypto.randomUUID();
@@ -513,6 +526,7 @@ export default function ProduksiKata({ session, supabase }) {
           <label className="studio-label">Video latar<select value={backgroundId} onChange={e => setBackgroundId(e.target.value)}><option value="">Tanpa video latar — hitam polos</option>{projectAssets.background.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
           <label className="studio-label pk-upload-label">Upload video latar<input type="file" accept="video/*,.mp4,.webm,.mov,.m4v" onChange={async e => { const file = e.target.files?.[0]; e.target.value=''; if (!file) return; setBusy('asset'); setError(''); try { const item = await uploadAsset('background', file); setBackgroundId(item.id); setNotice('Video latar ditambahkan.'); } catch (x) { setError(x.message); } finally { setBusy(''); } }} /></label>
           <label className="studio-label">Musik latar<select value={musicId} onChange={e => setMusicId(e.target.value)}><option value="">Tanpa musik latar</option>{projectAssets.music.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+          <small className="pk-help">Gunakan musik 2–6 menit. Sistem otomatis memilih 18 detik terbaik sesuai isi kata bijak.</small>
           <label className="studio-label pk-upload-label">Upload musik latar<input type="file" accept="audio/*,.mp3,.wav,.m4a" onChange={async e => { const file=e.target.files?.[0]; e.target.value=''; if(!file)return; setBusy('asset'); setError(''); try { const item=await uploadAsset('music',file); setMusicId(item.id); setNotice('Musik latar ditambahkan.'); } catch(x) { setError(x.message); } finally { setBusy(''); } }} /></label>
           {error && <div className="music-message error">{error}</div>}{notice && <div className="music-message success">{notice}</div>}
           <button className="studio-render-button" type="submit" disabled={busy !== ''}>{busy === 'render' ? 'Menyiapkan render…' : editingProjectId ? 'SIMPAN & RENDER ULANG' : '▶ BUAT VIDEO KATA BIJAK'}</button>
@@ -528,6 +542,7 @@ export default function ProduksiKata({ session, supabase }) {
           <div className="studio-section-title"><span>PLAYLIST TUJUAN</span><strong>{activePlaylist}</strong></div>
           <label className="studio-label">Judul<input value={draftTitle} onChange={e => setDraftTitle(e.target.value)} maxLength={160} placeholder="Masukkan judul... (opsional)" /></label>
           <label className="studio-label">Kata Bijak<textarea value={draftQuote} onChange={e => setDraftQuote(e.target.value)} rows={4} maxLength={10000} placeholder="Ketik atau tempel kata bijak di sini..." required /></label>
+          <small className="pk-help">Musik latar harus berdurasi 2–6 menit. Sistem memilih cuplikan 18 detik yang paling sesuai dengan kata bijak.</small>
           <div className="pk-berkas-grid">
             <label className="studio-label">Video Latar<select value={draftBackgroundId} onChange={e => setDraftBackgroundId(e.target.value)}><option value="">Tanpa video latar</option>{projectAssets.background.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select><input type="file" accept="video/*,.mp4,.webm,.mov,.m4v" onChange={e => { const file=e.target.files?.[0]; e.target.value=''; if(file) setDraftBackgroundFile(file); }} /><small>{draftBackgroundFile?.name || 'Upload video latar opsional'}</small></label>
             <label className="studio-label">Musik Latar<select value={draftMusicId} onChange={e => setDraftMusicId(e.target.value)}><option value="">Tanpa musik latar</option>{projectAssets.music.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select><input type="file" accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg" onChange={e => { const file=e.target.files?.[0]; e.target.value=''; if(file) setDraftMusicFile(file); }} /><small>{draftMusicFile?.name || 'Upload musik opsional'}</small></label>

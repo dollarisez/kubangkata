@@ -356,6 +356,33 @@ function App() {
     }
   };
 
+  const renameProjectTitle = async (project) => {
+    if (!session?.user?.id || !supabase) return;
+    const currentTitle = String(project.project_settings?.display_title || project.quote_text || '');
+    const nextTitle = window.prompt('Masukkan judul video:', currentTitle);
+    if (nextTitle === null) return;
+    const title = nextTitle.trim();
+    if (!title) {
+      setThumbnailNotice('Judul video tidak boleh kosong.');
+      return;
+    }
+    setProjectActionBusy(project.id);
+    try {
+      const settings = project.project_settings && typeof project.project_settings === 'object' ? project.project_settings : {};
+      const { error } = await supabase.from('video_projects')
+        .update({ project_settings: { ...settings, display_title: title } })
+        .eq('id', project.id).eq('user_id', session.user.id);
+      if (error) throw error;
+      setRenderHistory(rows => rows.map(row => row.id === project.id
+        ? { ...row, project_settings: { ...(row.project_settings || {}), display_title: title } } : row));
+      setThumbnailNotice('Judul video berhasil diperbarui.');
+    } catch (error) {
+      setThumbnailNotice('Gagal mengubah judul: ' + (error.message || 'Kesalahan tidak diketahui.'));
+    } finally {
+      setProjectActionBusy('');
+    }
+  };
+
   const editProject = async (project, options = {}) => {
     const focusSubtitle = options.focusSubtitle === true;
     if (!session?.user?.id || !supabase) return;
@@ -1106,7 +1133,7 @@ function App() {
                     {item.signedUrl && <span className="video-result-play"><Play size={18} fill="currentColor"/></span>}
                   </a>
                   <div className="video-result-info">
-                    <strong title={item.quote_text || 'Video tanpa judul'}>{item.quote_text || 'Video tanpa judul'}</strong>
+                    <div className="video-result-title-row"><strong title={item.project_settings?.display_title || item.quote_text || 'Video tanpa judul'}>{item.project_settings?.display_title || item.quote_text || 'Video tanpa judul'}</strong><button type="button" className="video-title-edit-button" title="Ubah judul video" aria-label="Ubah judul video" onClick={() => renameProjectTitle(item)} disabled={projectActionBusy === item.id}><Pencil size={14}/></button></div>
                     <span>{item.output_duration_seconds ? formatTime(Number(item.output_duration_seconds)) : '—'} · {new Date(item.created_at).toLocaleDateString('id-ID')}</span>
                     {item.thumbnail_usage && <span title="Pemakaian token AI untuk thumbnail terakhir">AI Thumbnail: {Number(item.thumbnail_usage.total_tokens || 0).toLocaleString('id-ID')} token · US${Number(item.thumbnail_cost_usd || 0).toFixed(6)}</span>}
                     {(item.render_error || item.linkError) && <span className="video-result-error">{item.render_error || item.linkError}</span>}

@@ -373,14 +373,30 @@ def render_video(project, music_asset, background_asset, music_path, background_
     )
     filters.append("[background][typing]overlay=shortest=0:format=auto,format=yuv420p[vout]")
 
+    # Keep the rendered MP4 safely below Supabase Free's 50 MB global limit.
+    # Allocate 44,000,000 bytes to the complete MP4, reserve 3% for container
+    # overhead, and calculate the video bitrate from the actual music duration.
+    target_size_bytes = 44_000_000
+    audio_bitrate = 128_000
+    total_bitrate = (target_size_bytes * 8 / duration) * 0.97
+    video_bitrate = max(250_000, min(1_800_000, int(total_bitrate - audio_bitrate)))
+    max_video_bitrate = int(video_bitrate * 1.15)
+    print(
+        f"[ENCODE] 1080p H.264; target <=44 MB; "
+        f"video={video_bitrate // 1000} kbps audio={audio_bitrate // 1000} kbps "
+        f"duration={duration:.1f}s",
+        flush=True,
+    )
+
     command += [
         "-filter_complex", ";".join(filters),
         "-map", "[vout]", "-map", f"{music_index}:a:0",
         "-t", f"{duration:.3f}",
         "-c:v", "libx264", "-preset", "veryfast",
-        "-b:v", "2000k", "-maxrate", "2400k", "-bufsize", "4800k",
+        "-b:v", str(video_bitrate), "-maxrate", str(max_video_bitrate),
+        "-bufsize", str(max_video_bitrate * 2),
         "-pix_fmt", "yuv420p", "-r", str(FPS),
-        "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart",
+        "-c:a", "aac", "-b:a", str(audio_bitrate), "-movflags", "+faststart",
         output_path,
     ]
     process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1)

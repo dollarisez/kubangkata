@@ -308,7 +308,7 @@ def make_subtitle_srt(music_path, duration, project, folder):
             text = str(segment.text or "").strip()
             if end <= start or not text:
                 continue
-            text = re.sub(r"[\\w'-]+", replace_word, text, flags=re.UNICODE)
+            text = re.sub(r"[\w'-]+", replace_word, text, flags=re.UNICODE)
             entries.append((start, end, text))
         print(f"[SUBTITLE] model={model_name} menghasilkan {len(entries)} segmen subtitle.", flush=True)
 
@@ -322,7 +322,7 @@ def make_subtitle_srt(music_path, duration, project, folder):
     srt_path = folder / "subtitles.srt"
     with srt_path.open("w", encoding="utf-8") as handle:
         for index, (start, end, text) in enumerate(entries, start=1):
-            handle.write(f"{index}\\n{stamp(start)} --> {stamp(end)}\\n{text}\\n\\n")
+            handle.write(f"{index}\n{stamp(start)} --> {stamp(end)}\n{text}\n\n")
     return (srt_path if entries else None), [
         {"start": round(start, 3), "end": round(end, 3), "text": text}
         for start, end, text in entries

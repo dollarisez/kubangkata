@@ -391,23 +391,38 @@ function App() {
         .in('id', ids).eq('user_id', session.user.id);
       if (assetsError) throw assetsError;
       const byId = new Map((assets || []).map(asset => [asset.id, asset]));
-      const toFile = async (asset) => {
+      const toFile = async (asset, index, total) => {
         if (!asset) throw new Error('Data media sumber tidak ditemukan di database.');
-        const { data: signed, error } = await supabase.storage.from(asset.storage_bucket).createSignedUrl(asset.storage_path, 1800);
-        if (error || !signed?.signedUrl) throw new Error('Gagal membuka ' + (asset.original_name || 'media') + ': ' + (error?.message || 'URL tidak tersedia.'));
-        const response = await fetch(signed.signedUrl);
-        if (!response.ok) throw new Error('Gagal mengunduh ' + (asset.original_name || 'media') + ' (HTTP ' + response.status + ').');
-        const blob = await response.blob();
-        return new File([blob], asset.original_name || 'media', { type: asset.mime_type || blob.type || 'application/octet-stream' });
+        const name = asset.original_name || 'media';
+        const sizeMb = Number(asset.file_size_bytes) > 0 ? ' (' + (Number(asset.file_size_bytes) / 1048576).toFixed(1) + ' MB)' : '';
+        setEditingLoadMessage('Mengunduh media ' + (index + 1) + '/' + total + ': ' + name + sizeMb + '…');
+        const signedResult = await Promise.race([
+          supabase.storage.from(asset.storage_bucket).createSignedUrl(asset.storage_path, 1800),
+          new Promise((_, reject) => window.setTimeout(() => reject(new Error('Waktu habis saat meminta tautan ' + name + '.')), 20000))
+        ]);
+        const { data: signed, error } = signedResult;
+        if (error || !signed?.signedUrl) throw new Error('Gagal membuka ' + name + ': ' + (error?.message || 'URL tidak tersedia.'));
+        const controller = new AbortController();
+        const timeout = window.setTimeout(() => controller.abort(), 120000);
+        try {
+          const response = await fetch(signed.signedUrl, { signal: controller.signal });
+          if (!response.ok) throw new Error('Gagal mengunduh ' + name + ' (HTTP ' + response.status + ').');
+          const blob = await response.blob();
+          setEditingLoadMessage('Media ' + (index + 1) + '/' + total + ' berhasil dimuat: ' + name + '.');
+          return new File([blob], name, { type: asset.mime_type || blob.type || 'application/octet-stream' });
+        } catch (downloadError) {
+          if (downloadError.name === 'AbortError') throw new Error('Unduhan ' + name + ' melewati batas 2 menit. Periksa koneksi atau akses Storage.');
+          throw downloadError;
+        } finally {
+          window.clearTimeout(timeout);
+        }
       };
 
       const musicAsset = byId.get(fullProject.music_asset_id);
-      const mediaFiles = await Promise.all([
-        toFile(musicAsset),
-        ...(mode === 'loop'
-          ? [toFile(byId.get(fullProject.background_asset_id))]
-          : sequence.map(entry => toFile(byId.get(entry.asset_id))))
-      ]);
+      const mediaAssets = mode === 'loop'
+        ? [musicAsset, byId.get(fullProject.background_asset_id)]
+        : [musicAsset, ...sequence.map(entry => byId.get(entry.asset_id))];
+      const mediaFiles = await Promise.all(mediaAssets.map((asset, index) => toFile(asset, index, mediaAssets.length)));
       const musicFile = mediaFiles[0];
       let bgFile = null;
       let bgUrl = '';

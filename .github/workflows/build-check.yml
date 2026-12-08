@@ -21,5 +21,7 @@ jobs:
         run: npm install
       - name: Build web app
         run: npm run build
+      - name: Validate Buat Video renderer syntax
+        run: python -m py_compile render-worker/worker.py
       - name: Validate Produksi Kata renderer syntax
         run: python -m py_compile render-worker/run_produksi_kata.py

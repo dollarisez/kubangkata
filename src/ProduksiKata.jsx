@@ -279,8 +279,14 @@ export default function ProduksiKata({ session, supabase }) {
 
   const visibleDraftRows = useMemo(() => {
     const term = draftSearch.trim().toLocaleLowerCase('id-ID');
-    if (!term) return playlistRows;
-    return playlistRows.filter(project => [project.title, project.quote_text].some(value => String(value || '').toLocaleLowerCase('id-ID').includes(term)));
+    const filtered = term
+      ? playlistRows.filter(project => [project.title, project.quote_text].some(value => String(value || '').toLocaleLowerCase('id-ID').includes(term)))
+      : playlistRows;
+    return [...filtered].sort((a, b) => {
+      const aHasMusic = Boolean(a.music_asset_id);
+      const bHasMusic = Boolean(b.music_asset_id);
+      return Number(aHasMusic) - Number(bHasMusic);
+    });
   }, [playlistRows, draftSearch]);
 
   const exportRows = projects.filter(project => {

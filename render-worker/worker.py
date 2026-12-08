@@ -20,7 +20,7 @@ if not SERVICE_KEY:
 POLL_SECONDS = int(os.getenv("POLL_SECONDS", "5"))
 CROSSFADE_SECONDS = float(os.getenv("CROSSFADE_SECONDS", "0.45"))
 FONT_PATH = os.getenv("FONT_PATH", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf")
-WIDTH, HEIGHT, FPS = 1080, 1920, 30
+WIDTH, HEIGHT, FPS = 1920, 1080, 30
 HEADERS = {"apikey": SERVICE_KEY, "Content-Type": "application/json"}
 # New sb_secret keys are opaque API keys, not JWTs: send them only as apikey.
 # Legacy service_role keys are JWTs and remain valid during the migration period.
@@ -207,18 +207,18 @@ def draw_channel_logo(frame):
 
 
 def make_typewriter_sequence(text, speed_ms, duration, folder, project):
-    font_size = max(42, min(96, int(project.get('text_size') or 72)))
+    font_size = max(56, min(128, round(int(project.get('text_size') or 72) * 1.3)))
     text_color = project.get('text_color') or 'cyan'
     text_fill = {'cyan': (76, 225, 240, 255), 'white': (255, 255, 255, 255), 'gold': (255, 190, 35, 255)}.get(text_color, (76, 225, 240, 255))
-    text_y = {'upper': 0.34, 'center': 0.55, 'lower': 0.62}.get(project.get('text_position') or 'center', 0.55)
+    text_y = {'upper': 0.34, 'center': 0.50, 'lower': 0.66}.get(project.get('text_position') or 'center', 0.50)
     probe = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
     draw = ImageDraw.Draw(probe)
-    max_text_width = int(WIDTH * 0.90)
+    max_text_width = int(WIDTH * 0.88)
     while font_size > 34:
         font = ImageFont.truetype(FONT_PATH, font_size)
         lines = wrap_text(text, font, max_text_width, draw)
         line_height = int(font_size * 1.32)
-        if len(lines) <= 9 and len(lines) * line_height <= int(HEIGHT * 0.48):
+        if len(lines) <= 5 and len(lines) * line_height <= int(HEIGHT * 0.52):
             break
         font_size -= 2
     chars_per_stage = len(text)
@@ -364,7 +364,7 @@ def render_video(project, music_asset, background_asset, music_path, background_
         elapsed += segment_durations[index]
     if subtitle_srt:
         subtitle_path = str(subtitle_srt).replace("\\", "/").replace(":", "\\:")
-        filters.append(f"[{previous}]tpad=stop_mode=clone:stop_duration={duration:.3f},trim=duration={duration:.3f},setpts=PTS-STARTPTS,subtitles='{subtitle_path}':force_style='FontName=DejaVu Sans,FontSize=18,PrimaryColour=&H00FFFFFF,OutlineColour=&H80000000,BorderStyle=3,Outline=1,Shadow=0,Alignment=2,MarginV=190'[background]")
+        filters.append(f"[{previous}]tpad=stop_mode=clone:stop_duration={duration:.3f},trim=duration={duration:.3f},setpts=PTS-STARTPTS,subtitles='{subtitle_path}':force_style='FontName=DejaVu Sans,FontSize=18,PrimaryColour=&H00FFFFFF,OutlineColour=&H80000000,BorderStyle=3,Outline=1,Shadow=0,Alignment=2,MarginV=58'[background]")
     else:
         filters.append(f"[{previous}]tpad=stop_mode=clone:stop_duration={duration:.3f},trim=duration={duration:.3f},setpts=PTS-STARTPTS[background]")
     filters.append(

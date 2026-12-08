@@ -197,8 +197,9 @@ def analyze_quote_music_mood(text):
     return best[:3]
 
 
-def choose_music_excerpt(music_path, quote, excerpt_seconds=20.0):
+def choose_music_excerpt(music_path, quote, excerpt_seconds=20.0, selection_seed=""):
     import array
+    import hashlib
     import math
     import sys
 
@@ -245,7 +246,7 @@ def choose_music_excerpt(music_path, quote, excerpt_seconds=20.0):
     if not candidate_starts or candidate_starts[-1] != last_start:
         candidate_starts.append(last_start)
 
-    best_start, best_score = 0, float("inf")
+    ranked_candidates = []
     for start in candidate_starts:
         first = min(len(rms_db), start)
         last = min(len(rms_db), first + window)
@@ -256,16 +257,26 @@ def choose_music_excerpt(music_path, quote, excerpt_seconds=20.0):
         mean_level = sum(levels) / len(levels)
         mean_brightness = sum(brightness) / len(brightness)
         variation = math.sqrt(sum((level - mean_level) ** 2 for level in levels) / len(levels))
-        # Prefer the requested mood, consistent musical energy, and a passage
-        # that is not near silence. Text semantics set the target profile.
+        # Rank by mood match, consistent musical energy, and avoid near-silence.
         score = (
             abs(mean_level - target_energy)
             + 35.0 * abs(mean_brightness - target_brightness)
             + 0.30 * variation
             + max(0.0, -42.0 - mean_level) * 2.0
         )
-        if score < best_score:
-            best_start, best_score = start, score
+        ranked_candidates.append((score, start))
+
+    if not ranked_candidates:
+        raise RuntimeError("Tidak ditemukan potongan musik yang sesuai.")
+
+    ranked_candidates.sort(key=lambda item: (item[0], item[1]))
+    # Choose deterministically among the best-matching passages. This keeps
+    # each project repeatable while preventing every quote in the same mood
+    # from receiving the exact same 20-second section.
+    choice_count = max(1, (len(ranked_candidates) + 4) // 5)
+    seed = str(selection_seed or quote or music_path).encode("utf-8")
+    choice_index = int.from_bytes(hashlib.sha256(seed).digest()[:4], "big") % choice_count
+    best_start = ranked_candidates[choice_index][1]
     return float(best_start), float(excerpt_seconds), mood
 
 
@@ -290,7 +301,10 @@ def render_kubangkata_video(project, music_asset, background_asset, music_path, 
 
     music_duration = engine.probe_duration(str(music_path))
     start, excerpt_duration, mood = choose_music_excerpt(
-        music_path, (project.get("quote_text") or "") + " " + (project.get("title") or ""), excerpt_seconds=20.0
+        music_path,
+        (project.get("quote_text") or "") + " " + (project.get("title") or ""),
+        excerpt_seconds=20.0,
+        selection_seed=project.get("id") or project.get("project_id") or job_id,
     )
     narration_duration = engine.probe_duration(str(narration_path))
     excerpt_path = Path(workdir) / "music-excerpt.wav"

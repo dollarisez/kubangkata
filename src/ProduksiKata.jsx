@@ -75,6 +75,10 @@ export default function ProduksiKata({ session, supabase }) {
   const [ratio, setRatio] = useState('9:16');
   const [voice, setVoice] = useState('laras-cloned');
   const [narrationStyle, setNarrationStyle] = useState('menasihati');
+  const [typingSpeed, setTypingSpeed] = useState(55);
+  const [textSize, setTextSize] = useState(80);
+  const [textColor, setTextColor] = useState('white');
+  const [textPosition, setTextPosition] = useState('center');
   const [backgroundId, setBackgroundId] = useState('');
   const [musicId, setMusicId] = useState('');
   const [loading, setLoading] = useState(true);
@@ -216,7 +220,8 @@ export default function ProduksiKata({ session, supabase }) {
       const category = classifyCategory(projectTitle + ' ' + quote);
       const settings = {
         editor_version: 1, canvas_ratio: ratio, workflow_type: 'kata_bijak', is_draft: false,
-        narration_voice: voice, narration_style: narrationStyle, karaoke_mode: 'word'
+        narration_voice: voice, narration_style: narrationStyle, karaoke_mode: 'word',
+        typing_speed_ms: typingSpeed, text_size: textSize, text_color: textColor, text_position: textPosition
       };
       const projectId = editingProjectId || crypto.randomUUID();
       const projectResult = editingProjectId
@@ -326,7 +331,8 @@ export default function ProduksiKata({ session, supabase }) {
         project_settings: {
           editor_version: 1, canvas_ratio: draftRatio, workflow_type: 'kata_bijak',
           is_draft: true, narration_voice: draftVoice,
-          narration_style: draftNarrationStyle, karaoke_mode: 'word'
+          narration_style: draftNarrationStyle, karaoke_mode: 'word',
+          typing_speed_ms: typingSpeed, text_size: textSize, text_color: textColor, text_position: textPosition
         },
         status: 'queued'
       };
@@ -349,6 +355,8 @@ export default function ProduksiKata({ session, supabase }) {
     setRatio(project.aspect_ratio || settings.canvas_ratio || '9:16');
     setVoice(settings.narration_voice || 'laras-cloned');
     setNarrationStyle(settings.narration_style || 'menasihati');
+    setTypingSpeed(Number(settings.typing_speed_ms || 55)); setTextSize(Number(settings.text_size || 80));
+    setTextColor(settings.text_color || 'white'); setTextPosition(settings.text_position || 'center');
     setBackgroundId(project.background_asset_id || ''); setMusicId(project.music_asset_id || '');
     setTab('narasi'); setError(''); setNotice('Edit riwayat produksi. Simpan untuk merender ulang video dengan perubahan terbaru.');
     document.getElementById('produksi-kata')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -356,7 +364,8 @@ export default function ProduksiKata({ session, supabase }) {
 
   function cancelHistoryEdit() {
     setEditingProjectId(''); setTitle(''); setQuote(''); setRatio('9:16'); setVoice('laras-cloned');
-    setNarrationStyle('menasihati'); setBackgroundId(''); setMusicId(''); setError(''); setNotice('Edit dibatalkan.');
+    setNarrationStyle('menasihati'); setTypingSpeed(55); setTextSize(80); setTextColor('white'); setTextPosition('center');
+    setBackgroundId(''); setMusicId(''); setError(''); setNotice('Edit dibatalkan.');
   }
 
   function editDraft(project) {
@@ -366,6 +375,8 @@ export default function ProduksiKata({ session, supabase }) {
     setDraftRatio(project.aspect_ratio || settings.canvas_ratio || '9:16');
     setDraftVoice(settings.narration_voice || 'id-ID-GadisNeural');
     setDraftNarrationStyle(settings.narration_style || 'menasihati');
+    setTypingSpeed(Number(settings.typing_speed_ms || 55)); setTextSize(Number(settings.text_size || 80));
+    setTextColor(settings.text_color || 'white'); setTextPosition(settings.text_position || 'center');
     setDraftBackgroundId(project.background_asset_id || ''); setDraftMusicId(project.music_asset_id || '');
     setDraftBackgroundFile(null); setDraftMusicFile(null); setTab('berkas');
     document.getElementById('produksi-kata-berkas-form')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -480,7 +491,14 @@ export default function ProduksiKata({ session, supabase }) {
           <div className="studio-section-title"><span>02 / FORMAT VIDEO</span><strong>Rasio layar</strong></div>
           <div className="pk-ratios"><button type="button" className={ratio === '9:16' ? 'selected' : ''} onClick={() => setRatio('9:16')}>9:16 <small>Vertikal · Shorts</small></button><button type="button" className={ratio === '16:9' ? 'selected' : ''} onClick={() => setRatio('16:9')}>16:9 <small>Horizontal · Maks. 3 menit</small></button></div>
           <p className="studio-footnote">Durasi mengikuti suara narasi. 9:16 maksimal 60 detik; 16:9 maksimal 3 menit.</p>
-          <div className="studio-section-title"><span>03 / SUARA NARASI</span><strong>Pilih suara</strong></div>
+          <div className="studio-section-title"><span>03 / TAMPILAN TEKS</span><strong>Tulisan besar di video</strong></div>
+          <label className="studio-label">Kecepatan efek ketik: {typingSpeed} ms per huruf<input type="range" min="25" max="100" step="5" value={typingSpeed} onChange={e => setTypingSpeed(Number(e.target.value))} /></label>
+          <label className="studio-label">Ukuran teks: {textSize}px<input type="range" min="42" max="96" step="2" value={textSize} onChange={e => setTextSize(Number(e.target.value))} /></label>
+          <div className="pk-berkas-grid">
+            <label className="studio-label">Warna teks<select value={textColor} onChange={e => setTextColor(e.target.value)}><option value="white">Putih</option><option value="cyan">Biru toska</option><option value="gold">Emas</option></select></label>
+            <label className="studio-label">Posisi teks<select value={textPosition} onChange={e => setTextPosition(e.target.value)}><option value="upper">Atas</option><option value="center">Tengah</option><option value="lower">Bawah</option></select></label>
+          </div>
+          <div className="studio-section-title"><span>04 / SUARA NARASI</span><strong>Pilih suara</strong></div>
           <div className="pk-voice-grid">
             <div><label className="studio-label">Sampel kloning perempuan<input type="file" accept=".mp3,.wav,audio/mpeg,audio/wav" disabled={busy === 'voice'} onChange={e => uploadVoice(e, 'female')} /></label><small>{voiceSamples.female?.name || 'Belum tersedia'}</small></div>
             <div><label className="studio-label">Sampel kloning laki-laki<input type="file" accept=".mp3,.wav,audio/mpeg,audio/wav" disabled={busy === 'voice'} onChange={e => uploadVoice(e, 'male')} /></label><small>{voiceSamples.male?.name || 'Belum tersedia'}</small></div>
@@ -490,7 +508,7 @@ export default function ProduksiKata({ session, supabase }) {
             <option value="laras-female-cloned" disabled={!voiceSamples.female}>Kloning suara perempuan</option><option value="laras-male-cloned" disabled={!voiceSamples.male}>Kloning suara laki-laki</option><option value="laras-cloned">Suara Kloning Saya</option>
           </select></label>
           <label className="studio-label">Gaya intonasi<select value={narrationStyle} onChange={e => setNarrationStyle(e.target.value)}>{NARRATION_STYLES.map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select><small className="pk-help">Mengatur jeda dan penekanan penyampaian narasi.</small></label>
-          <div className="studio-section-title"><span>04 / MEDIA (OPSIONAL)</span><strong>Video dan musik latar</strong></div>
+          <div className="studio-section-title"><span>05 / MEDIA (OPSIONAL)</span><strong>Video dan musik latar</strong></div>
           <label className="studio-label">Video latar<select value={backgroundId} onChange={e => setBackgroundId(e.target.value)}><option value="">Tanpa video latar — hitam polos</option>{projectAssets.background.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
           <label className="studio-label pk-upload-label">Upload video latar<input type="file" accept="video/*,.mp4,.webm,.mov,.m4v" onChange={async e => { const file = e.target.files?.[0]; e.target.value=''; if (!file) return; setBusy('asset'); setError(''); try { const item = await uploadAsset('background', file); setBackgroundId(item.id); setNotice('Video latar ditambahkan.'); } catch (x) { setError(x.message); } finally { setBusy(''); } }} /></label>
           <label className="studio-label">Musik latar<select value={musicId} onChange={e => setMusicId(e.target.value)}><option value="">Tanpa musik latar</option>{projectAssets.music.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
@@ -516,6 +534,13 @@ export default function ProduksiKata({ session, supabase }) {
           <div className="pk-berkas-grid">
             <label className="studio-label">Rasio layar<select value={draftRatio} onChange={e => setDraftRatio(e.target.value)}><option value="9:16">9:16 · Vertikal</option><option value="16:9">16:9 · Horizontal</option></select></label>
             <label className="studio-label">Suara narasi<select value={draftVoice} onChange={e => setDraftVoice(e.target.value)}><option value="id-ID-GadisNeural">Perempuan — Gadis Neural</option><option value="id-ID-ArdiNeural">Laki-laki — Ardi Neural</option><option value="laras-female-cloned" disabled={!voiceSamples.female}>Kloning perempuan</option><option value="laras-male-cloned" disabled={!voiceSamples.male}>Kloning laki-laki</option></select></label>
+          </div>
+          <div className="studio-section-title"><span>TAMPILAN TEKS</span><strong>Tulisan besar di video</strong></div>
+          <label className="studio-label">Kecepatan efek ketik: {typingSpeed} ms per huruf<input type="range" min="25" max="100" step="5" value={typingSpeed} onChange={e => setTypingSpeed(Number(e.target.value))} /></label>
+          <label className="studio-label">Ukuran teks: {textSize}px<input type="range" min="42" max="96" step="2" value={textSize} onChange={e => setTextSize(Number(e.target.value))} /></label>
+          <div className="pk-berkas-grid">
+            <label className="studio-label">Warna teks<select value={textColor} onChange={e => setTextColor(e.target.value)}><option value="white">Putih</option><option value="cyan">Biru toska</option><option value="gold">Emas</option></select></label>
+            <label className="studio-label">Posisi teks<select value={textPosition} onChange={e => setTextPosition(e.target.value)}><option value="upper">Atas</option><option value="center">Tengah</option><option value="lower">Bawah</option></select></label>
           </div>
           <label className="studio-label">Gaya intonasi<select value={draftNarrationStyle} onChange={e => setDraftNarrationStyle(e.target.value)}>{NARRATION_STYLES.map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select><small className="pk-help">Pilihan ini disimpan bersama berkas dan digunakan saat tombol Buat dijalankan.</small></label>
           {error && <div className="music-message error">{error}</div>}{notice && <div className="music-message success">{notice}</div>}

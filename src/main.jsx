@@ -937,7 +937,7 @@ function App() {
                         <div className="video-result-menu-divider" aria-hidden="true"/>
                         <span className="video-result-menu-status">Pindahkan kategori</span>
                         {['Motivasi', 'Renungan', 'Kehidupan'].filter(name => name !== item.category).map(name => <button key={name} onClick={() => moveProjectCategory(item, name)} disabled={projectActionBusy === item.id}><FolderInput size={13}/>{projectActionBusy === item.id ? 'Memproses…' : 'Pindah ke ' + name}</button>)}
-                        <button onClick={() => editProject(item)} disabled={projectActionBusy === item.id}><Pencil size={13}/> Edit</button>
+                        <button onClick={() => editProject(item)} disabled={projectActionBusy === item.id}><Pencil size={13}/> Edit Kata & Subtitle</button>
                         <button onClick={() => deleteProject(item)} disabled={projectActionBusy === item.id}><Trash2 size={13}/> Hapus</button>
                         <button onClick={() => openThumbnailUpload(item)} disabled={thumbnailBusy === item.id}><Upload size={13}/>{thumbnailBusy === item.id ? 'Mengunggah…' : 'Upload Thumbnail'}</button>
                         {item.status === 'completed' && <button type="button" onClick={() => generateThumbnail(item)} disabled={Boolean(thumbnailBusy)}><Sparkles size={13}/>{thumbnailBusy === item.id ? 'Membuat…' : item.thumbnailUrl ? 'Buat ulang Thumbnail' : 'Buat Thumbnail Shorts'}</button>}

@@ -850,7 +850,7 @@ function App() {
             <div className="stat-card"><div className="stat-icon amber"><AudioLines size={17}/></div><div><span>EFEK TULISAN</span><strong>Typewriter</strong></div></div>
           </div>
 
-          <div className={`workspace-grid ${activeNav !== "Buat Video" ? "history-mode-hidden" : ""}`}>
+          <div id="quote-editor" className={`workspace-grid ${activeNav !== "Buat Video" ? "history-mode-hidden" : ""}`}>
             <section className="editor-column">
               {editingProject && <div className="inline-notice" style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:12}}><span><strong>EDIT VIDEO</strong> · {editingProject.quote_text || 'Video tanpa judul'}</span><button type="button" className="button-secondary" onClick={() => { stopPreview(); setEditingProject(null); setQuote(''); setCategory('Kehidupan'); setVideoFile(null); setVideoUrl(''); setVideoDuration(null); setSequenceVideos([]); setAudioFile(null); setAudioUrl(''); setAudioDuration(null); setSubtitleCorrections(''); setNotice('Mode edit dibatalkan.'); }}>Batal Edit</button></div>}
               <div className="panel" id="video-category">

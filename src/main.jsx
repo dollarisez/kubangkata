@@ -347,31 +347,73 @@ function App() {
 
   const editProject = async (project) => {
     if (!session?.user?.id || !supabase) return;
-    const nextQuote = window.prompt('Edit kata-kata video:', project.quote_text || '');
+
+    const nextQuote = window.prompt(
+      'EDIT TEKS VIDEO\\n\\nIni adalah kata-kata utama yang menjadi isi/judul video. Ubah bagian ini jika teks utama ingin diganti.\\n\\nTeks saat ini:',
+      project.quote_text || ''
+    );
     if (nextQuote === null) return;
     const cleanQuote = nextQuote.trim();
-    if (!cleanQuote || cleanQuote.length > 1000) { setThumbnailNotice('Kata-kata harus berisi 1–1000 karakter.'); return; }
-    const nextCategory = window.prompt('Kategori (Kehidupan / Renungan / Motivasi):', project.category || 'Kehidupan');
+    if (!cleanQuote || cleanQuote.length > 1000) {
+      setThumbnailNotice('Teks video harus berisi 1–1000 karakter.');
+      return;
+    }
+
+    const nextCategory = window.prompt(
+      'KATEGORI VIDEO\\n\\nKetik salah satu: Kehidupan, Renungan, atau Motivasi.',
+      project.category || 'Kehidupan'
+    );
     if (nextCategory === null) return;
-    const currentCorrections = Object.entries(project.project_settings?.subtitle_corrections || {}).map(([wrong, right]) => `${wrong}=${right}`).join('\\n');
-    const nextCorrections = window.prompt('Koreksi subtitle audio (satu per baris, salah=benar). Kosongkan jika tidak ada:', currentCorrections);
+
+    const currentCorrections = Object.entries(project.project_settings?.subtitle_corrections || {})
+      .map(([wrong, right]) => `${wrong}=${right}`).join('\\n');
+    const nextCorrections = window.prompt(
+      'KOREKSI SUBTITLE DARI AUDIO\\n\\nBagian ini BUKAN untuk mengganti teks utama. Gunakan hanya jika subtitle hasil pengenalan suara salah dengar.\\n\\nTulis satu koreksi per baris dengan format:\\nkata_salah=kata_yang_benar\\n\\nContoh:\\nbahagya=bahagia\\ncintaku=cintaku\\n\\nBiarkan kosong jika tidak ada koreksi.',
+      currentCorrections
+    );
     if (nextCorrections === null) return;
-    const subtitleMap = Object.fromEntries(nextCorrections.split(/\\r?\\n/).map(line => { const i = line.indexOf('='); return i > 0 ? [line.slice(0, i).trim().toLocaleLowerCase('id-ID'), line.slice(i + 1).trim()] : null; }).filter(item => item && item[0] && item[1]));
+
+    const subtitleMap = Object.fromEntries(nextCorrections.split(/\\r?\\n/)
+      .map(line => {
+        const i = line.indexOf('=');
+        return i > 0 ? [line.slice(0, i).trim().toLocaleLowerCase('id-ID'), line.slice(i + 1).trim()] : null;
+      })
+      .filter(item => item && item[0] && item[1]));
     const cleanCategory = nextCategory.trim();
-    if (!['Kehidupan', 'Renungan', 'Motivasi'].includes(cleanCategory)) { setThumbnailNotice('Kategori tidak valid.'); return; }
+    if (!['Kehidupan', 'Renungan', 'Motivasi'].includes(cleanCategory)) {
+      setThumbnailNotice('Kategori tidak valid. Pilih Kehidupan, Renungan, atau Motivasi.');
+      return;
+    }
+
     setProjectActionBusy(project.id);
     setThumbnailNotice('');
     try {
-      const { data, error } = await supabase.from('video_projects').update({ quote_text: cleanQuote, category: cleanCategory, project_settings: { ...(project.project_settings || {}), subtitle_corrections: subtitleMap }, status: 'queued', render_error: null }).eq('id', project.id).eq('user_id', session.user.id).select('id').maybeSingle();
+      const { data, error } = await supabase.from('video_projects')
+        .update({
+          quote_text: cleanQuote,
+          category: cleanCategory,
+          project_settings: { ...(project.project_settings || {}), subtitle_corrections: subtitleMap },
+          status: 'queued',
+          render_error: null
+        })
+        .eq('id', project.id)
+        .eq('user_id', session.user.id)
+        .select('id')
+        .maybeSingle();
       if (error || !data) throw new Error(error?.message || 'Video tidak dapat diedit.');
-      const { data: job, error: jobError } = await supabase.from('render_jobs').insert({ project_id: project.id, user_id: session.user.id, status: 'queued', progress: 0 }).select('id').single();
+      const { data: job, error: jobError } = await supabase.from('render_jobs')
+        .insert({ project_id: project.id, user_id: session.user.id, status: 'queued', progress: 0 })
+        .select('id').single();
       if (jobError) throw new Error('Perubahan tersimpan, tetapi antrean render gagal dibuat: ' + jobError.message);
       const { error: dispatchError } = await supabase.functions.invoke('dispatch-render', { body: { project_id: project.id, job_id: job.id } });
       if (dispatchError) throw new Error('Perubahan tersimpan, tetapi worker gagal dipanggil: ' + dispatchError.message);
-      setThumbnailNotice('Perubahan disimpan. Video sedang dirender ulang dengan kata-kata terbaru.');
+      setThumbnailNotice('Perubahan tersimpan. Video sedang dirender ulang.');
       setHistoryRefresh(value => value + 1);
-    } catch (error) { setThumbnailNotice('Gagal mengedit video: ' + (error.message || 'Kesalahan tidak diketahui.')); }
-    finally { setProjectActionBusy(''); }
+    } catch (error) {
+      setThumbnailNotice('Gagal mengedit video: ' + (error.message || 'Kesalahan tidak diketahui.'));
+    } finally {
+      setProjectActionBusy('');
+    }
   };
 
   const deleteProject = async (project) => {
@@ -1003,7 +1045,7 @@ function App() {
                         <div className="video-result-menu-divider" aria-hidden="true"/>
                         <span className="video-result-menu-status">Pindahkan kategori</span>
                         {['Motivasi', 'Renungan', 'Kehidupan'].filter(name => name !== item.category).map(name => <button key={name} onClick={() => moveProjectCategory(item, name)} disabled={projectActionBusy === item.id}><FolderInput size={13}/>{projectActionBusy === item.id ? 'Memproses…' : 'Pindah ke ' + name}</button>)}
-                        <button onClick={() => editProject(item)} disabled={projectActionBusy === item.id}><Pencil size={13}/> Edit Kata & Subtitle</button>
+                        <button onClick={() => editProject(item)} disabled={projectActionBusy === item.id}><Pencil size={13}/> Edit Video</button>
                         <button onClick={() => deleteProject(item)} disabled={projectActionBusy === item.id}><Trash2 size={13}/> Hapus</button>
                         <button onClick={() => openThumbnailUpload(item)} disabled={thumbnailBusy === item.id}><Upload size={13}/>{thumbnailBusy === item.id ? 'Mengunggah…' : 'Upload Thumbnail'}</button>
                         {item.status === 'completed' && <button type="button" onClick={() => generateThumbnail(item)} disabled={Boolean(thumbnailBusy)}><Sparkles size={13}/>{thumbnailBusy === item.id ? 'Membuat…' : item.thumbnailUrl ? 'Buat ulang Thumbnail' : 'Buat Thumbnail Shorts'}</button>}

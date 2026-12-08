@@ -568,18 +568,26 @@ def claim_job():
 
 
 def main():
-    print("[KUBANGKATA] Produksi Kata renderer started.", flush=True)
-    job = claim_job()
-    if not job:
-        print("[KUBANGKATA] No queued Produksi Kata job; exiting.", flush=True)
-        return
-    print(f"[START] job={job['job_id']} project={job['project_id']}", flush=True)
-    try:
-        engine.process_job(job)
-    except Exception as error:
-        traceback.print_exc()
-        engine.fail_job(job, error)
-        raise
+    print("[KUBANGKATA] Produksi Kata batch renderer started.", flush=True)
+    processed = 0
+    failed = 0
+    while True:
+        job = claim_job()
+        if not job:
+            break
+        print(f"[START] job={job['job_id']} project={job['project_id']}", flush=True)
+        try:
+            engine.process_job(job)
+            processed += 1
+            print(f"[DONE] project={job['project_id']}", flush=True)
+        except Exception as error:
+            traceback.print_exc()
+            failed += 1
+            engine.fail_job(job, error)
+            print(f"[FAILED] project={job['project_id']}: {error}", flush=True)
+    print(f"[KUBANGKATA] Batch complete: {processed} completed, {failed} failed.", flush=True)
+    if failed:
+        raise RuntimeError(f"{failed} Produksi Kata job(s) failed; check the individual project errors.")
 
 
 if __name__ == "__main__":

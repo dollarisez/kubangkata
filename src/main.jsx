@@ -349,7 +349,7 @@ function App() {
     if (!session?.user?.id || !supabase) return;
 
     const nextQuote = window.prompt(
-      'EDIT TEKS VIDEO\\n\\nIni adalah kata-kata utama yang menjadi isi/judul video. Ubah bagian ini jika teks utama ingin diganti.\\n\\nTeks saat ini:',
+      `EDIT TEKS VIDEO\n\nIni adalah kata-kata utama yang menjadi isi/judul video. Ubah bagian ini jika teks utama ingin diganti.\n\nTeks saat ini:\n${project.quote_text || '(belum ada teks)'}`,
       project.quote_text || ''
     );
     if (nextQuote === null) return;

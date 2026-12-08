@@ -924,28 +924,8 @@ function App() {
                 </div>}
               </div>
 
-              <div className="panel" id="text-settings">
-                <div className="panel-heading"><div className="step-number">03</div><div><h2>Gaya tulisan</h2><p>Atur karakter teks yang tampil di video.</p></div></div>
-                <div className="style-preview"><div className="style-preview-icon"><Type size={19}/></div><div><strong>Mesin ketik · Typewriter</strong><span>Huruf muncul satu per satu, lalu tetap tampil sampai musik selesai.</span></div><span className="active-pill">AKTIF</span></div>
-                <div className="range-row"><label htmlFor="speed">Kecepatan mengetik</label><span>{typingSpeed} ms / huruf</span></div>
-                <input id="speed" className="range-input" type="range" min="25" max="100" step="5" value={typingSpeed} onChange={e => setTypingSpeed(Number(e.target.value))}/>
-                <div className="range-labels"><span>Cepat</span><span>Perlahan</span></div>
-                <div className="range-row"><label htmlFor="text-size">Ukuran huruf</label><span>{textSize} px</span></div>
-                <input id="text-size" className="range-input" type="range" min="42" max="96" step="2" value={textSize} onChange={e => setTextSize(Number(e.target.value))}/>
-                <div className="range-labels"><span>Kecil</span><span>Besar</span></div>
-                <div className="style-control-grid">
-                  <label>Warna teks
-                    <select value={textColor} onChange={e => setTextColor(e.target.value)}>
-                      <option value="cyan">Biru toska</option><option value="white">Putih</option><option value="gold">Emas</option>
-                    </select>
-                  </label>
-                  <label>Posisi teks
-                    <select value={textPosition} onChange={e => setTextPosition(e.target.value)}>
-                      <option value="upper">Atas</option><option value="center">Tengah</option><option value="lower">Bawah</option>
-                    </select>
-                  </label>
-                </div>
-                <div className="setting-chips"><span>Garis tepi gelap</span><span>Bayangan</span><span>Logo channel tetap</span></div>
+              <div className="panel" id="subtitle-corrections">
+                <div className="panel-heading"><div><h2>Koreksi subtitle</h2><p>Perbaiki kata yang salah dikenali dari audio.</p></div></div>
                 <div className="subtitle-editor-fields">
                   <div className="field-label">KOREKSI SUBTITLE AUDIO (OPSIONAL)</div>
                   <textarea value={subtitleCorrections} onChange={e => setSubtitleCorrections(e.target.value)} rows={4} placeholder={'Kata salah=Kata benar\ncontoh: bahagya=bahagia'} />

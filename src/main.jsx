@@ -365,6 +365,20 @@ function App() {
     );
     if (nextCategory === null) return;
 
+    const currentCorrections = Object.entries(project.project_settings?.subtitle_corrections || {})
+      .map(([wrong, right]) => `${wrong}=${right}`).join('\\n');
+    const nextCorrections = window.prompt(
+      'KOREKSI SUBTITLE DARI AUDIO\\n\\nBagian ini BUKAN untuk mengganti teks utama. Gunakan hanya jika subtitle hasil pengenalan suara salah dengar.\\n\\nTulis satu koreksi per baris dengan format:\\nkata_salah=kata_yang_benar\\n\\nContoh:\\nbahagya=bahagia\\ncintaku=cintaku\\n\\nBiarkan kosong jika tidak ada koreksi.',
+      currentCorrections
+    );
+    if (nextCorrections === null) return;
+
+    const subtitleMap = Object.fromEntries(nextCorrections.split(/\\r?\\n/)
+      .map(line => {
+        const i = line.indexOf('=');
+        return i > 0 ? [line.slice(0, i).trim().toLocaleLowerCase('id-ID'), line.slice(i + 1).trim()] : null;
+      })
+      .filter(item => item && item[0] && item[1]));
     const cleanCategory = nextCategory.trim();
     if (!['Kehidupan', 'Renungan', 'Motivasi'].includes(cleanCategory)) {
       setThumbnailNotice('Kategori tidak valid. Pilih Kehidupan, Renungan, atau Motivasi.');
@@ -378,6 +392,7 @@ function App() {
         .update({
           quote_text: cleanQuote,
           category: cleanCategory,
+          project_settings: { ...(project.project_settings || {}), subtitle_corrections: subtitleMap },
           status: 'queued',
           render_error: null
         })
@@ -1021,23 +1036,7 @@ function App() {
                     <span>{item.output_duration_seconds ? formatTime(Number(item.output_duration_seconds)) : '—'} · {new Date(item.created_at).toLocaleDateString('id-ID')}</span>
                     {item.thumbnail_usage && <span title="Pemakaian token AI untuk thumbnail terakhir">AI Thumbnail: {Number(item.thumbnail_usage.total_tokens || 0).toLocaleString('id-ID')} token · US${Number(item.thumbnail_cost_usd || 0).toFixed(6)}</span>}
                     {(item.render_error || item.linkError) && <span className="video-result-error">{item.render_error || item.linkError}</span>}
-                    <details className="video-result-menu">
-                      <summary aria-label="Menu video">⋮</summary>
-                      <div className="video-result-menu-pop">
-                        {item.signedUrl && <><a href={item.signedUrl} target="_blank" rel="noreferrer"><Play size={13}/> Tonton Video</a><a href={item.signedUrl} download={makeDownloadName(item) + ".mp4"}><Download size={13}/> Download MP4</a></>}
-                        {item.thumbnailDownloadUrl && <a href={item.thumbnailDownloadUrl} download={makeDownloadName(item, "thumbnail") + ".png"}><Download size={13}/> Download Thumbnail</a>}
-                        <button onClick={() => moveProject(item, !item.is_video_ok)} disabled={projectActionBusy === item.id}><FolderInput size={13}/>{projectActionBusy === item.id ? 'Memproses…' : item.is_video_ok ? 'Kembalikan ke Hasil Video' : 'Pindah ke Video OK'}</button>
-                        <div className="video-result-menu-divider" aria-hidden="true"/>
-                        <span className="video-result-menu-status">Pindahkan kategori</span>
-                        {['Motivasi', 'Renungan', 'Kehidupan'].filter(name => name !== item.category).map(name => <button key={name} onClick={() => moveProjectCategory(item, name)} disabled={projectActionBusy === item.id}><FolderInput size={13}/>{projectActionBusy === item.id ? 'Memproses…' : 'Pindah ke ' + name}</button>)}
-                        <button onClick={() => editProject(item)} disabled={projectActionBusy === item.id}><Pencil size={13}/> Edit Video</button>
-                        <button onClick={() => deleteProject(item)} disabled={projectActionBusy === item.id}><Trash2 size={13}/> Hapus</button>
-                        <button onClick={() => openThumbnailUpload(item)} disabled={thumbnailBusy === item.id}><Upload size={13}/>{thumbnailBusy === item.id ? 'Mengunggah…' : 'Upload Thumbnail'}</button>
-                        {item.status === 'completed' && <button type="button" onClick={() => generateThumbnail(item)} disabled={Boolean(thumbnailBusy)}><Sparkles size={13}/>{thumbnailBusy === item.id ? 'Membuat…' : item.thumbnailUrl ? 'Buat ulang Thumbnail' : 'Buat Thumbnail Shorts'}</button>}
-                        {item.status !== 'completed' && <span className="video-result-menu-status">{String(item.status || 'UNKNOWN').toUpperCase()}</span>}
-                        {item.status === 'completed' && !item.signedUrl && <span className="video-result-menu-status">Tautan video belum tersedia</span>}
-                      </div>
-                    </details>
+
                   </div>
                 </article>)}</div>}
           </section>}

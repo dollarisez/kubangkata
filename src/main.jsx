@@ -170,7 +170,7 @@ function App() {
       let historyErrorResult = null;
       for (let offset = 0; ; offset += pageSize) {
         const { data, error } = await supabase.from('video_projects')
-          .select('id, category, quote_text, status, output_bucket, output_path, output_duration_seconds, created_at, render_error, thumbnail_path, thumbnail_usage, thumbnail_cost_usd, thumbnail_generated_at, is_video_ok')
+          .select('id, category, quote_text, project_settings, status, output_bucket, output_path, output_duration_seconds, created_at, render_error, thumbnail_path, thumbnail_usage, thumbnail_cost_usd, thumbnail_generated_at, is_video_ok')
           .eq('user_id', session.user.id)
           .order('created_at', { ascending: false })
           .range(offset, offset + pageSize - 1);
@@ -348,12 +348,16 @@ function App() {
     if (!cleanQuote || cleanQuote.length > 1000) { setThumbnailNotice('Kata-kata harus berisi 1–1000 karakter.'); return; }
     const nextCategory = window.prompt('Kategori (Kehidupan / Renungan / Motivasi):', project.category || 'Kehidupan');
     if (nextCategory === null) return;
+    const currentCorrections = Object.entries(project.project_settings?.subtitle_corrections || {}).map(([wrong, right]) => `${wrong}=${right}`).join('\\n');
+    const nextCorrections = window.prompt('Koreksi subtitle audio (satu per baris, salah=benar). Kosongkan jika tidak ada:', currentCorrections);
+    if (nextCorrections === null) return;
+    const subtitleMap = Object.fromEntries(nextCorrections.split(/\\r?\\n/).map(line => { const i = line.indexOf('='); return i > 0 ? [line.slice(0, i).trim().toLocaleLowerCase('id-ID'), line.slice(i + 1).trim()] : null; }).filter(item => item && item[0] && item[1]));
     const cleanCategory = nextCategory.trim();
     if (!['Kehidupan', 'Renungan', 'Motivasi'].includes(cleanCategory)) { setThumbnailNotice('Kategori tidak valid.'); return; }
     setProjectActionBusy(project.id);
     setThumbnailNotice('');
     try {
-      const { data, error } = await supabase.from('video_projects').update({ quote_text: cleanQuote, category: cleanCategory, status: 'queued', render_error: null }).eq('id', project.id).eq('user_id', session.user.id).select('id').maybeSingle();
+      const { data, error } = await supabase.from('video_projects').update({ quote_text: cleanQuote, category: cleanCategory, project_settings: { ...(project.project_settings || {}), subtitle_corrections: subtitleMap }, status: 'queued', render_error: null }).eq('id', project.id).eq('user_id', session.user.id).select('id').maybeSingle();
       if (error || !data) throw new Error(error?.message || 'Video tidak dapat diedit.');
       const { data: job, error: jobError } = await supabase.from('render_jobs').insert({ project_id: project.id, user_id: session.user.id, status: 'queued', progress: 0 }).select('id').single();
       if (jobError) throw new Error('Perubahan tersimpan, tetapi antrean render gagal dibuat: ' + jobError.message);

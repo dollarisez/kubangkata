@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
-  AudioLines, Clapperboard, Download, FileAudio, FileVideo, Film, FolderOpen,
+  AudioLines, ArrowDown, ArrowUp, Clapperboard, Download, FileAudio, FileVideo, Film, FolderOpen,
   Gauge, LayoutDashboard, Music2, Play, Plus, Settings2, Sparkles, Upload,
   Video, Youtube, WandSparkles, X, CheckCircle2, AlertCircle, Type, Clock3, FolderInput, Pencil, Trash2
 } from 'lucide-react';
@@ -94,7 +94,6 @@ function App() {
   const audioRef = useRef(null);
   const videoInputRef = useRef(null);
   const sequenceInputRef = useRef(null);
-  const sequenceDragIndex = useRef(null);
   const audioInputRef = useRef(null);
   const thumbnailInputRef = useRef(null);
 
@@ -552,12 +551,12 @@ function App() {
     });
   };
 
-  const moveSequenceVideo = (from, to) => {
-    if (from === null || from === undefined || to < 0 || to >= sequenceVideos.length || from === to) return;
+  const moveSequenceVideo = (index, direction) => {
     setSequenceVideos(current => {
+      const target = index + direction;
+      if (index < 0 || index >= current.length || target < 0 || target >= current.length) return current;
       const next = [...current];
-      const [item] = next.splice(from, 1);
-      next.splice(to, 0, item);
+      [next[index], next[target]] = [next[target], next[index]];
       return next;
     });
   };
@@ -878,12 +877,16 @@ function App() {
                     </> : <>
                       <input ref={sequenceInputRef} type="file" accept="video/mp4,video/*" multiple hidden onChange={e => { addSequenceVideos(e.target.files); e.target.value = ''; }}/>
                       <button type="button" className="dropzone" onClick={() => sequenceInputRef.current?.click()}><Upload size={20}/><strong>Tambah video MP4</strong><span>Jumlah bebas · pilih banyak file sekaligus</span></button>
-                      <div style={{fontSize:12,color:'var(--muted)',margin:'10px 0'}}>Geser baris untuk mengatur urutan. Video tidak akan di-loop.</div>
+                      <div style={{fontSize:12,color:'var(--muted)',margin:'10px 0'}}>Atur urutan dengan tombol panah naik dan turun. Video tidak akan di-loop.</div>
                       {sequenceVideos.length > 0 && <div className="sequence-video-list" style={{display:'grid',gap:8,marginTop:10}}>
-                        {sequenceVideos.map((item,index) => <div key={item.id} draggable onDragStart={() => { sequenceDragIndex.current = index; }} onDragOver={e => e.preventDefault()} onDrop={() => { moveSequenceVideo(sequenceDragIndex.current,index); sequenceDragIndex.current = null; }} style={{display:'flex',alignItems:'center',gap:10,padding:10,border:'1px solid var(--border)',borderRadius:12,background:'var(--panel-soft, rgba(255,255,255,.03))',cursor:'grab'}}>
+                        {sequenceVideos.map((item,index) => <div key={item.id} style={{display:'flex',alignItems:'center',gap:10,padding:10,border:'1px solid var(--border)',borderRadius:12,background:'var(--panel-soft, rgba(255,255,255,.03))'}}>
                           <span style={{fontWeight:700,minWidth:24}}>{String(index+1).padStart(2,'0')}</span>
                           <video src={item.url} muted playsInline preload="metadata" onLoadedMetadata={e => updateSequenceDuration(item.id,e.currentTarget.duration)} style={{width:64,height:76,objectFit:'cover',borderRadius:7,background:'#111'}}/>
                           <div style={{minWidth:0,flex:1}}><strong style={{display:'block',fontSize:12,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{item.file.name}</strong><span style={{fontSize:11,color:'var(--muted)'}}>{item.duration ? formatTime(item.duration) : 'Membaca durasi…'}</span></div>
+                          <div style={{display:'grid',gap:4,flexShrink:0}}>
+                            <button type="button" className="icon-button" title="Naikkan video" aria-label={`Naikkan ${item.file.name}`} onClick={() => moveSequenceVideo(index,-1)} disabled={index===0} style={{opacity:index===0?0.35:1,cursor:index===0?'not-allowed':'pointer'}}><ArrowUp size={15}/></button>
+                            <button type="button" className="icon-button" title="Turunkan video" aria-label={`Turunkan ${item.file.name}`} onClick={() => moveSequenceVideo(index,1)} disabled={index===sequenceVideos.length-1} style={{opacity:index===sequenceVideos.length-1?0.35:1,cursor:index===sequenceVideos.length-1?'not-allowed':'pointer'}}><ArrowDown size={15}/></button>
+                          </div>
                           <button type="button" className="icon-button" title="Hapus video" onClick={() => removeSequenceVideo(item.id)}><Trash2 size={15}/></button>
                         </div>)}
                       </div>}

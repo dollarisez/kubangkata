@@ -281,16 +281,33 @@ export default function ProduksiKata({ session, supabase }) {
     return draftRows.filter(project => [project.title, project.quote_text].some(value => String(value || '').toLocaleLowerCase('id-ID').includes(term)));
   }, [draftRows, draftSearch]);
 
+  const exportRows = projects.filter(project => {
+    const settings = typeof project.project_settings === 'string'
+      ? (() => { try { return JSON.parse(project.project_settings); } catch { return {}; } })()
+      : (project.project_settings || {});
+    const category = project.category || classifyCategory((project.title || '') + ' ' + (project.quote_text || ''));
+    return settings.workflow_type === 'kata_bijak' && category === activePlaylist && String(project.quote_text || '').trim();
+  });
+
   function exportDraftsCsv() {
+    if (!exportRows.length) {
+      setNotice('Belum ada kata bijak di playlist ' + activePlaylist + ' untuk diekspor.');
+      return;
+    }
     const quoteCell = value => '"' + String(value ?? '').replace(/"/g, '""') + '"';
-    const rows = [['Judul', 'Kata Bijak'], ...draftRows.map(item => [item.title || '', item.quote_text || ''])];
+    const rows = [['Judul', 'Kata Bijak'], ...exportRows.map(item => [item.title || '', item.quote_text || ''])];
     const csv = '\uFEFF' + rows.map(row => row.map(quoteCell).join(',')).join('\r\n');
-    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
     const anchor = document.createElement('a');
-    anchor.href = url; anchor.download = 'kubangkata-berkas-kata-bijak.csv';
-    document.body.appendChild(anchor); anchor.click(); anchor.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    setNotice(draftRows.length + ' berkas berhasil diekspor ke CSV.');
+    anchor.href = url;
+    anchor.download = 'kubangkata-' + activePlaylist.toLocaleLowerCase('id-ID') + '-kata-bijak.csv';
+    anchor.style.display = 'none';
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+    setNotice(exportRows.length + ' kata bijak dari playlist ' + activePlaylist + ' berhasil diekspor ke CSV.');
   }
 
   async function previewImportCsv(event) {
@@ -538,7 +555,7 @@ export default function ProduksiKata({ session, supabase }) {
       </div>}
       {tab === 'berkas' && <div className="pk-berkas">
         <div className="pk-playlists">{playlistOptions.map(name => <button type="button" key={name} className={activePlaylist === name ? 'active' : ''} onClick={() => { setActivePlaylist(name); setDraftEditingId(''); setError(''); setNotice(''); }}>{name} <small>({projects.filter(p => p.category === name && p.project_settings?.workflow_type === 'kata_bijak' && p.project_settings?.is_draft !== false).length})</small></button>)}</div>
-        <div className="pk-panel pk-csv-tools"><div><strong>Kelola berkas dengan CSV</strong><small>Ekspor cadangan atau impor berkas baru tanpa menimpa data lama.</small></div><button type="button" onClick={exportDraftsCsv} disabled={!draftRows.length}>↓ Ekspor CSV</button><label>↑ Pilih CSV<input type="file" accept=".csv,text/csv" onChange={previewImportCsv} /></label></div>
+        <div className="pk-panel pk-csv-tools"><div><strong>Kelola berkas dengan CSV</strong><small>Ekspor cadangan atau impor berkas baru tanpa menimpa data lama.</small></div><button type="button" onClick={exportDraftsCsv} disabled={!exportRows.length} title={exportRows.length ? 'Ekspor semua kata bijak pada playlist ini' : 'Belum ada kata bijak untuk diekspor'}>↓ Ekspor CSV</button><label>↑ Pilih CSV<input type="file" accept=".csv,text/csv" onChange={previewImportCsv} /></label></div>
         {importRows.length > 0 && <div className="pk-panel pk-import-preview"><strong>{importFileName}</strong><small>{importRows.length} baris valid siap ditambahkan.</small><div>{importRows.slice(0,6).map(row => <p key={row.line}>{row.line}. {row.title || '(Tanpa judul)'} — {row.quote.slice(0,100)}</p>)}</div><button type="button" onClick={importDraftsCsv} disabled={importing}>{importing ? 'Mengimpor…' : '＋ Tambahkan ' + importRows.length + ' Berkas Baru'}</button><button type="button" onClick={() => { setImportRows([]); setImportFileName(''); }}>Batal</button></div>}
         <form id="produksi-kata-berkas-form" className="pk-panel pk-form" onSubmit={saveDraft}>
           <div className="studio-section-title"><span>PLAYLIST TUJUAN</span><strong>{activePlaylist}</strong></div>

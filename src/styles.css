@@ -269,3 +269,6 @@
   font-size: 12px;
   line-height: 1.55;
 }
+
+/* Keep output specifications below the full workspace, in a wide compact layout. */
+.output-card-wide{width:100%;margin-top:16px}.output-spec-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));column-gap:22px}.output-spec-grid .output-line{gap:10px}.output-spec-grid .output-line b{text-align:right}@media(max-width:560px){.output-spec-grid{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:14px}.output-card-wide{padding:14px}}

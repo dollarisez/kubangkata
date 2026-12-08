@@ -11,6 +11,7 @@ from urllib.parse import quote
 
 import requests
 from PIL import Image, ImageDraw, ImageFont
+from faster_whisper import WhisperModel
 
 SUPABASE_URL = os.environ["SUPABASE_URL"].rstrip("/")
 SERVICE_KEY = os.getenv("SUPABASE_SECRET_KEY") or os.getenv("SUPABASE_SERVICE_ROLE_KEY")
@@ -254,6 +255,48 @@ def make_typewriter_sequence(text, speed_ms, duration, folder, project):
     return list_path
 
 
+
+def make_subtitle_srt(music_path, duration, project, folder):
+    """Transcribe Indonesian audio and write a corrected, time-synced SRT file."""
+    model = WhisperModel(os.getenv("WHISPER_MODEL", "base"), device="cpu", compute_type="int8")
+    segments, _info = model.transcribe(
+        str(music_path), language="id", vad_filter=True, word_timestamps=False, beam_size=3
+    )
+    corrections = (project.get("project_settings") or {}).get("subtitle_corrections") or {}
+
+    def stamp(seconds):
+        milliseconds = max(0, round(float(seconds) * 1000))
+        hours, remainder = divmod(milliseconds, 3600000)
+        minutes, remainder = divmod(remainder, 60000)
+        seconds_part, millis = divmod(remainder, 1000)
+        return f"{hours:02d}:{minutes:02d}:{seconds_part:02d},{millis:03d}"
+
+    entries = []
+    for segment in segments:
+        start = max(0.0, float(segment.start))
+        end = min(float(duration), float(segment.end))
+        text = str(segment.text or "").strip()
+        if end <= start or not text:
+            continue
+        import re
+        def replace_word(match):
+            token = match.group(0)
+            replacement = corrections.get(token.casefold())
+            if replacement and token[:1].isupper():
+                replacement = replacement[:1].upper() + replacement[1:]
+            return replacement or token
+        text = re.sub(r"[\w'-]+", replace_word, text, flags=re.UNICODE)
+        entries.append((start, end, text))
+
+    srt_path = folder / "subtitles.srt"
+    with srt_path.open("w", encoding="utf-8") as handle:
+        for index, (start, end, text) in enumerate(entries, start=1):
+            handle.write(f"{index}\n{stamp(start)} --> {stamp(end)}\n{text}\n\n")
+    print(f"[SUBTITLE] Whisper menghasilkan {len(entries)} segmen subtitle.", flush=True)
+    return srt_path if entries else None
+
+
+
 def render_video(project, music_asset, background_asset, music_path, background_path, output_path, workdir, job_id):
     duration = probe_duration(music_path)
     clip_duration = probe_duration(background_path)
@@ -273,6 +316,7 @@ def render_video(project, music_asset, background_asset, music_path, background_
     step = clip_duration - crossfade
     segments = max(1, math.ceil(max(0, duration - clip_duration) / step) + 1)
     overlay_list = make_typewriter_sequence(quote, speed, duration, workdir, project)
+    subtitle_srt = make_subtitle_srt(music_path, duration, project, workdir)
 
     command = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-nostats", "-progress", "pipe:1", "-y"]
     for _ in range(segments):
@@ -296,7 +340,11 @@ def render_video(project, music_asset, background_asset, music_path, background_
             f"[{previous}][v{index}]xfade=transition=fade:duration={crossfade:.4f}:offset={offset:.4f}[{output_label}]"
         )
         previous = output_label
-    filters.append(f"[{previous}]trim=duration={duration:.3f},setpts=PTS-STARTPTS[background]")
+    if subtitle_srt:
+        subtitle_path = str(subtitle_srt).replace("\\", "/").replace(":", "\\:")
+        filters.append(f"[{previous}]trim=duration={duration:.3f},setpts=PTS-STARTPTS,subtitles='{subtitle_path}':force_style='FontName=DejaVu Sans,FontSize=18,PrimaryColour=&H00FFFFFF,OutlineColour=&H80000000,BorderStyle=3,Outline=1,Shadow=0,Alignment=2,MarginV=190'[background]")
+    else:
+        filters.append(f"[{previous}]trim=duration={duration:.3f},setpts=PTS-STARTPTS[background]")
     filters.append(
         f"[{overlay_index}:v]fps={FPS},format=rgba,"
         f"tpad=stop_mode=clone:stop_duration={duration:.3f}[typing]"

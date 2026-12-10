@@ -89,6 +89,7 @@ function App() {
   const [videoFile, setVideoFile] = useState(null);
   const [videoMode, setVideoMode] = useState('loop');
   const [sequenceVideos, setSequenceVideos] = useState([]);
+  const [aiSceneMatch, setAiSceneMatch] = useState(false);
   const [crossfadeSeconds, setCrossfadeSeconds] = useState(0.5);
   const [previewSequenceIndex, setPreviewSequenceIndex] = useState(0);
   const [audioFile, setAudioFile] = useState(null);
@@ -418,6 +419,7 @@ function App() {
       setTextPosition(['upper', 'center', 'lower'].includes(fullProject.text_position) ? fullProject.text_position : 'center');
       const mode = settings.background_mode === 'sequence' ? 'sequence' : 'loop';
       setVideoMode(mode);
+      setAiSceneMatch(settings.ai_scene_match === true);
       setCrossfadeSeconds(Number(settings.crossfade_seconds) || 0.5);
       setNotice('Data proyek berhasil dimuat. Sedang mengambil file musik dan video latar…');
       setEditingLoadMessage('Data proyek dimuat. Mengunduh file musik dan video latar…');
@@ -622,7 +624,7 @@ function App() {
   const videoValid = videoDuration !== null && videoDuration >= 6.5 && videoDuration <= 9;
   const sequenceFadeDurations = sequenceVideos.slice(1).map((item, index) => Math.min(crossfadeSeconds, (sequenceVideos[index]?.duration || 0) / 5, (item.duration || 0) / 5));
   const sequenceEffectiveDuration = sequenceVideos.reduce((sum, item) => sum + (item.duration || 0), 0) - sequenceFadeDurations.reduce((sum, fade) => sum + fade, 0);
-  const sequenceReady = sequenceVideos.length > 0 && sequenceVideos.every(item => Number.isFinite(item.duration) && item.duration > 0) && sequenceEffectiveDuration >= (audioDuration || Infinity);
+  const sequenceReady = sequenceVideos.length > 0 && sequenceVideos.every(item => Number.isFinite(item.duration) && item.duration > 0) && (aiSceneMatch || sequenceEffectiveDuration >= (audioDuration || Infinity));
   const activeVideoReady = videoMode === 'loop' ? Boolean(videoFile && videoValid) : sequenceReady;
   const canPreview = (videoMode === 'loop' ? Boolean(videoUrl) : sequenceVideos.length > 0) && Boolean(audioUrl);
 
@@ -722,7 +724,7 @@ function App() {
       ? (videoFile && videoValid ? [{ id: 'loop-background', file: videoFile, duration: videoDuration }] : [])
       : sequenceVideos;
     if (!selectedVideos.length) { setNotice('Pilih minimal satu video latar.'); return; }
-    if (videoMode === 'sequence' && !sequenceReady) {
+    if (videoMode === 'sequence' && !aiSceneMatch && !sequenceReady) {
       setNotice(sequenceVideos.some(item => !item.duration)
         ? 'Tunggu sampai durasi semua video terbaca.'
         : 'Total durasi video latar masih kurang dari durasi musik. Tambahkan video lagi.');
@@ -786,6 +788,7 @@ function App() {
         subtitle_corrections: subtitleCorrectionsMap,
         subtitle_cues: Array.isArray(subtitleCues) ? subtitleCues.map(cue => ({ start: Number(cue.start), end: Number(cue.end), text: String(cue.text || '').trim() })).filter(cue => Number.isFinite(cue.start) && Number.isFinite(cue.end) && cue.end > cue.start && cue.text) : [],
         background_mode: videoMode,
+        ai_scene_match: videoMode === 'sequence' && aiSceneMatch,
         background_sequence: backgroundAssets.map(item => ({ asset_id: item.id, order: item.order, duration_seconds: item.duration_seconds })),
         crossfade_seconds: Number(crossfadeSeconds)
       };
@@ -1000,7 +1003,8 @@ function App() {
                     </> : <>
                       <input ref={sequenceInputRef} type="file" accept="video/mp4,video/*" multiple hidden onChange={e => { addSequenceVideos(e.target.files); e.target.value = ''; }}/>
                       <button type="button" className="dropzone" onClick={() => sequenceInputRef.current?.click()}><Upload size={20}/><strong>Tambah video MP4</strong><span>Jumlah bebas · pilih banyak file sekaligus</span></button>
-                      <div style={{fontSize:12,color:'var(--muted)',margin:'10px 0'}}>Atur urutan dengan tombol panah naik dan turun. Video tidak akan di-loop.</div>
+                      <div style={{fontSize:12,color:'var(--muted)',margin:'10px 0'}}>Pilih semua video MP4 yang akan dianalisis AI. Urutan unggahan tidak menentukan urutan adegan.</div>
+                      <label style={{display:'flex',alignItems:'flex-start',gap:9,margin:'12px 0',padding:12,border:'1px solid var(--border)',borderRadius:10,cursor:'pointer'}}><input type="checkbox" checked={aiSceneMatch} onChange={e => setAiSceneMatch(e.target.checked)} style={{marginTop:3}}/><span><strong style={{display:'block',fontSize:13}}>AI cocokkan adegan dengan lirik</strong><small style={{display:'block',color:'var(--muted)',lineHeight:1.5}}>AI menganalisis isi setiap video lalu memilih adegan yang paling sesuai untuk tiap baris lirik. Klip boleh digunakan ulang dan durasi disesuaikan otomatis dengan musik.</small></span></label>
                       {sequenceVideos.length > 0 && <div className="sequence-video-list" style={{display:'grid',gap:8,marginTop:10}}>
                         {sequenceVideos.map((item,index) => <div key={item.id} style={{display:'flex',alignItems:'center',gap:10,padding:10,border:'1px solid var(--border)',borderRadius:12,background:'var(--panel-soft, rgba(255,255,255,.03))'}}>
                           <span style={{fontWeight:700,minWidth:24}}>{String(index+1).padStart(2,'0')}</span>
@@ -1014,7 +1018,7 @@ function App() {
                         </div>)}
                       </div>}
                       <div style={{display:'flex',alignItems:'center',gap:10,marginTop:14,flexWrap:'wrap'}}><label className="field-label" style={{margin:0}}>TRANSISI</label><select value={crossfadeSeconds} onChange={e => setCrossfadeSeconds(Number(e.target.value))} style={{maxWidth:150}}><option value="0.3">Crossfade 0,3 detik</option><option value="0.5">Crossfade 0,5 detik</option><option value="1">Crossfade 1 detik</option></select></div>
-                      {sequenceVideos.length > 0 && sequenceVideos.every(item => item.duration) && <div className={`validation ${sequenceReady ? 'success' : 'error'}`}>{sequenceReady ? <CheckCircle2 size={13}/> : <AlertCircle size={13}/>}Total efektif {formatTime(sequenceEffectiveDuration)} · musik {audioDuration ? formatTime(audioDuration) : 'belum terbaca'}{sequenceReady ? ' · cukup' : ' · tambahkan video sampai durasi mencukupi'}</div>}
+                      {sequenceVideos.length > 0 && sequenceVideos.every(item => item.duration) && <div className={`validation ${sequenceReady ? 'success' : 'error'}`}>{aiSceneMatch ? <Sparkles size={13}/> : sequenceReady ? <CheckCircle2 size={13}/> : <AlertCircle size={13}/>} {aiSceneMatch ? `${sequenceVideos.length} video siap dianalisis AI · durasi akan mengikuti lirik dan musik` : `Total efektif ${formatTime(sequenceEffectiveDuration)} · musik ${audioDuration ? formatTime(audioDuration) : 'belum terbaca'}${sequenceReady ? ' · cukup' : ' · tambahkan video sampai durasi mencukupi'}`}</div>}
                     </>}
                   </div>
                   <div className="upload-block">

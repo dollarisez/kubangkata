@@ -1078,7 +1078,7 @@ function App() {
                 {creationMode === 'standard' && audioUrl && <audio ref={audioRef} className="hidden-probe" src={audioUrl} onLoadedMetadata={e => setAudioDuration(e.currentTarget.duration)} onEnded={() => { setPlaying(false); if (videoRef.current) videoRef.current.pause(); }} />}
                 <div className="render-action-row">
                   <div><strong>{creationMode === 'subtitle_only' ? 'Siap membuat subtitle?' : 'Siap membuat video?'}</strong><span>{creationMode === 'subtitle_only' ? 'Audio MP4 akan ditranskripsi secara lokal dan video asli tetap dipertahankan.' : (videoMode === 'loop' ? 'Satu video akan di-loop sampai musik selesai.' : 'Klip disusun sesuai urutan, crossfade lembut, tanpa loop. Durasi akhir mengikuti musik.')}</span></div>
-                  <button className="button-primary render-button" onClick={createVideoProject} disabled={renderSubmitting || !session}>
+                  <button type="button" className="button-primary render-button" onClick={createVideoProject} disabled={renderSubmitting}>
                     <Clapperboard size={16}/>{renderSubmitting ? (editingProject ? 'Menyimpan & render ulang…' : 'Mengunggah & membuat…') : editingProject ? 'Simpan & Render Ulang' : creationMode === 'subtitle_only' ? 'Buat Subtitle Otomatis' : 'Buat Video'}
                   </button>
                 </div>

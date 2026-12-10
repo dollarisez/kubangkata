@@ -385,11 +385,18 @@ def render_video(project, music_asset, background_asset, music_path, background_
 
     filters = []
     for index, clip_duration in enumerate(segment_durations):
-        filters.append(
-            f"[{index}:v]trim=duration={clip_duration:.4f},settb=AVTB,setpts=PTS-STARTPTS,"
-            f"scale={WIDTH}:{HEIGHT}:force_original_aspect_ratio=increase,"
-            f"crop={WIDTH}:{HEIGHT},fps={FPS},format=yuv420p[v{index}]"
-        )
+        if subtitle_only:
+            # Keep the uploaded MP4's original dimensions and framing.
+            filters.append(
+                f"[{index}:v]trim=duration={clip_duration:.4f},settb=AVTB,setpts=PTS-STARTPTS,"
+                f"fps={FPS},format=yuv420p[v{index}]"
+            )
+        else:
+            filters.append(
+                f"[{index}:v]trim=duration={clip_duration:.4f},settb=AVTB,setpts=PTS-STARTPTS,"
+                f"scale={WIDTH}:{HEIGHT}:force_original_aspect_ratio=increase,"
+                f"crop={WIDTH}:{HEIGHT},fps={FPS},format=yuv420p[v{index}]"
+            )
     previous = "v0"
     elapsed = segment_durations[0]
     for index in range(1, segments):

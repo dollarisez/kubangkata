@@ -410,8 +410,53 @@ def analyze_and_match_scenes(video_paths, lyric_cues, duration):
                 selected[cue_id] = clip_id
         except (KeyError, TypeError, ValueError):
             continue
+    # Repair incomplete AI responses instead of failing the entire render.
+    missing_ids = [i for i in range(len(lyric_cues)) if i not in selected]
+    if missing_ids:
+        missing_payload = [cue_payload[i] for i in missing_ids]
+        repair_prompt = (
+            "Lengkapi pencocokan untuk SEMUA lirik berikut. Untuk setiap cue_id wajib pilih tepat satu "
+            "clip_id yang valid dari katalog. Pilih adegan dengan makna/aksi paling dekat; bila tidak ada "
+            "yang persis, pilih konteks visual terdekat. Klip boleh dipakai berulang. Jangan menghilangkan "
+            "cue apa pun. Balas JSON {\\"matches\\":[{\\"cue_id\\":0,\\"clip_id\\":0}]}.\\n"
+            + "Katalog: " + json.dumps(descriptions, ensure_ascii=False)
+            + "\\nLirik yang belum cocok: " + json.dumps(missing_payload, ensure_ascii=False)
+        )
+        try:
+            repaired = ask([{"role": "user", "content": repair_prompt}],
+                           min(4000, max(1000, len(missing_ids) * 35)))
+            for item in repaired.get("matches", []):
+                cue_id, clip_id = int(item["cue_id"]), int(item["clip_id"])
+                if cue_id in missing_ids and 0 <= clip_id < len(video_paths):
+                    selected[cue_id] = clip_id
+        except Exception as error:
+            print("[SCENE AI] Perbaikan hasil AI gagal: " + str(error), flush=True)
+
+    # Last-resort semantic fallback: score clip descriptions against lyric words.
+    # This guarantees a complete timeline even if the model omits some IDs again.
     if len(selected) != len(lyric_cues):
-        raise RuntimeError("Tidak semua baris lirik mendapat pilihan adegan dari AI.")
+        import re
+        stopwords = {"yang", "dan", "atau", "aku", "kamu", "dia", "ini", "itu",
+                     "tak", "tidak", "bukan", "ada", "dengan", "untuk", "dari",
+                     "ke", "di", "ku", "mu", "lah", "pun", "akan", "telah"}
+        clip_terms = {}
+        for clip in descriptions:
+            words = set(re.findall(r"[a-zA-ZÀ-ÿ0-9]+", clip["description"].lower()))
+            clip_terms[clip["id"]] = words - stopwords
+        for cue_id in range(len(lyric_cues)):
+            if cue_id in selected:
+                continue
+            words = set(re.findall(r"[a-zA-ZÀ-ÿ0-9]+",
+                                   str(lyric_cues[cue_id].get("text", "")).lower())) - stopwords
+            ranked = sorted(
+                range(len(video_paths)),
+                key=lambda clip_id: (len(words & clip_terms.get(clip_id, set())),
+                                     -abs(clip_id - (selected.get(cue_id - 1, 0)))),
+                reverse=True,
+            )
+            selected[cue_id] = ranked[0] if ranked else 0
+            print("[SCENE AI] Cue " + str(cue_id) +
+                  " memakai fallback adegan terdekat: klip " + str(selected[cue_id]), flush=True)
 
     ordered = sorted(enumerate(lyric_cues), key=lambda item: float(item[1]["start"]))
     chosen_paths, chosen_durations = [], []

@@ -791,15 +791,10 @@ function App() {
         const asset = result.data;
         mediaRows.push(asset);
         backgroundAssets.push({ ...asset, duration_seconds: Number(item.duration.toFixed(3)), order: index });
-        if (subtitleOnly) {
-          const musicResult = await supabase.from('media_assets').insert({
-            user_id: userId, asset_type: 'music', storage_bucket: 'source-video',
-            storage_path: path, original_name: item.file.name, mime_type: 'video/mp4',
-            duration_seconds: Number(item.duration.toFixed(3)), file_size_bytes: item.file.size
-          }).select('id, asset_type').single();
-          if (musicResult.error) throw new Error('Data audio dari video gagal disiapkan: ' + musicResult.error.message);
-          musicAsset = musicResult.data;
-          mediaRows.push(musicAsset);
+        if (subtitleOnly && !musicAsset) {
+          // Mode subtitle-only mengambil audio dari video yang sama.
+          // Gunakan satu media_assets row agar storage_path tidak didaftarkan dua kali.
+          musicAsset = asset;
         }
       }
 

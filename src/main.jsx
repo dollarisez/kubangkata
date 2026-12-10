@@ -458,10 +458,13 @@ function App() {
         }
       };
 
+      const subtitleOnly = settings.subtitle_only === true;
       const musicAsset = byId.get(fullProject.music_asset_id);
-      const mediaAssets = mode === 'loop'
-        ? [musicAsset, byId.get(fullProject.background_asset_id)]
-        : [musicAsset, ...sequence.map(entry => byId.get(entry.asset_id))];
+      const mediaAssets = subtitleOnly
+        ? [byId.get(fullProject.background_asset_id)]
+        : (mode === 'loop'
+          ? [musicAsset, byId.get(fullProject.background_asset_id)]
+          : [musicAsset, ...sequence.map(entry => byId.get(entry.asset_id))]);
       // Batasi unduhan paralel agar banyak klip latar tidak membebani koneksi browser/Storage.
       const mediaFiles = [];
       const downloadBatchSize = 3;
@@ -472,13 +475,13 @@ function App() {
         );
         mediaFiles.push(...batch);
       }
-      const musicFile = mediaFiles[0];
+      const musicFile = subtitleOnly ? null : mediaFiles[0];
       let bgFile = null;
       let bgUrl = '';
       let bgDuration = null;
       let seq = [];
       if (mode === 'loop') {
-        bgFile = mediaFiles[1];
+        bgFile = mediaFiles[subtitleOnly ? 0 : 1];
         bgUrl = URL.createObjectURL(bgFile);
         bgDuration = Number(byId.get(fullProject.background_asset_id)?.duration_seconds) || null;
       } else {
@@ -491,10 +494,11 @@ function App() {
 
       if (videoUrl) URL.revokeObjectURL(videoUrl);
       if (audioUrl) URL.revokeObjectURL(audioUrl);
+      setCreationMode(subtitleOnly ? 'subtitle_only' : 'standard');
       setVideoFile(bgFile); setVideoUrl(bgUrl); setVideoDuration(bgDuration);
       setSequenceVideos(seq);
-      setAudioFile(musicFile); setAudioUrl(URL.createObjectURL(musicFile));
-      setAudioDuration(Number(musicAsset?.duration_seconds) || null);
+      setAudioFile(musicFile); setAudioUrl(musicFile ? URL.createObjectURL(musicFile) : '');
+      setAudioDuration(subtitleOnly ? null : (Number(musicAsset?.duration_seconds) || null));
       setVideoError(''); setAudioError('');
       setNotice('Mode edit aktif. Semua data dan media sumber berhasil dimuat. Ubah bagian yang diperlukan, lalu klik Simpan & Render Ulang.');
       setEditingLoadMessage('');

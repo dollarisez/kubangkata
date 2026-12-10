@@ -329,12 +329,124 @@ def make_subtitle_srt(music_path, duration, project, folder):
     ]
 
 
+
+def analyze_and_match_scenes(video_paths, lyric_cues, duration):
+    """Use sampled frames to describe uploaded clips and map each lyric cue to a scene."""
+    import base64
+
+    api_key = os.getenv("OPENAI_API_KEY")
+    if not api_key:
+        raise RuntimeError("AI pencocokan aktif, tetapi OPENAI_API_KEY belum ditambahkan di GitHub Actions Secrets.")
+    if not lyric_cues:
+        raise RuntimeError("AI pencocokan membutuhkan subtitle/lirik. Belum ada baris lirik yang terbaca.")
+
+    def ask(messages, max_tokens):
+        response = HTTP.post(
+            "https://api.openai.com/v1/chat/completions",
+            headers={"Authorization": "Bearer " + api_key, "Content-Type": "application/json"},
+            json={"model": os.getenv("SCENE_MATCH_MODEL", "gpt-4o-mini"),
+                  "temperature": 0.1, "response_format": {"type": "json_object"},
+                  "max_tokens": max_tokens, "messages": messages},
+            timeout=240,
+        )
+        if not response.ok:
+            raise RuntimeError("OpenAI gagal (" + str(response.status_code) + "): " + response.text[:1000])
+        try:
+            return json.loads(response.json()["choices"][0]["message"]["content"])
+        except (KeyError, TypeError, json.JSONDecodeError) as error:
+            raise RuntimeError("AI mengembalikan format hasil yang tidak valid.") from error
+
+    descriptions = []
+    for batch_start in range(0, len(video_paths), 5):
+        content = [{"type": "text", "text":
+            "Analisis sampel frame tiap video. Jelaskan aksi, objek, tempat, dan suasana yang benar-benar terlihat. "
+            "Jangan menebak. Balas JSON {clips:[{id:0,description:'...'}]} dalam bahasa Indonesia."}]
+        batch = video_paths[batch_start:batch_start + 5]
+        for local_index, path in enumerate(batch):
+            clip_id = batch_start + local_index
+            clip_duration = probe_duration(path)
+            content.append({"type": "text", "text": "ID klip " + str(clip_id) + ". Tiga frame sampel:"})
+            for fraction in (0.2, 0.5, 0.8):
+                timestamp = min(max(0.05, clip_duration * fraction), max(0.05, clip_duration - 0.05))
+                frame_path = path.parent / ("scene-" + str(clip_id) + "-" + str(int(fraction * 100)) + ".jpg")
+                subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+                    "-ss", str(timestamp), "-i", str(path), "-frames:v", "1",
+                    "-vf", "scale=512:288:force_original_aspect_ratio=decrease", "-q:v", "6",
+                    str(frame_path)], check=True, timeout=60)
+                with open(frame_path, "rb") as frame:
+                    encoded = base64.b64encode(frame.read()).decode("ascii")
+                content.append({"type": "image_url", "image_url":
+                    {"url": "data:image/jpeg;base64," + encoded, "detail": "low"}})
+        result = ask([{"role": "user", "content": content}], 1800)
+        rows = result.get("clips", [])
+        for row in rows:
+            try:
+                clip_id = int(row["id"])
+                description = str(row["description"]).strip()
+                if batch_start <= clip_id < batch_start + len(batch) and description:
+                    descriptions.append({"id": clip_id, "description": description})
+            except (KeyError, TypeError, ValueError):
+                continue
+
+    descriptions.sort(key=lambda item: item["id"])
+    if len(descriptions) != len(video_paths):
+        raise RuntimeError("AI belum berhasil menganalisis semua video. Render dihentikan.")
+    cue_payload = [{"id": i, "start": round(float(c["start"]), 2),
+                    "end": round(float(c["end"]), 2), "lyric": c["text"]}
+                   for i, c in enumerate(lyric_cues)]
+    prompt = (
+        "Cocokkan setiap lirik dengan satu klip yang paling menggambarkan makna/tindakan lirik. "
+        "Prioritaskan aksi yang tampak, lalu suasana/konteks. Klip boleh dipakai ulang jika paling cocok. "
+        "Jangan memilih berdasarkan urutan atau acak. Balas JSON {matches:[{cue_id:0,clip_id:0}]}.\\n"
+        + "Katalog: " + json.dumps(descriptions, ensure_ascii=False)
+        + "\\nLirik: " + json.dumps(cue_payload, ensure_ascii=False)
+    )
+    result = ask([{"role": "user", "content": prompt}], min(6000, max(1200, len(cue_payload) * 35)))
+    selected = {}
+    for item in result.get("matches", []):
+        try:
+            cue_id, clip_id = int(item["cue_id"]), int(item["clip_id"])
+            if 0 <= cue_id < len(lyric_cues) and 0 <= clip_id < len(video_paths):
+                selected[cue_id] = clip_id
+        except (KeyError, TypeError, ValueError):
+            continue
+    if len(selected) != len(lyric_cues):
+        raise RuntimeError("Tidak semua baris lirik mendapat pilihan adegan dari AI.")
+
+    ordered = sorted(enumerate(lyric_cues), key=lambda item: float(item[1]["start"]))
+    chosen_paths, chosen_durations = [], []
+    for position, (cue_id, cue) in enumerate(ordered):
+        start = max(0.0, min(float(duration), float(cue["start"])))
+        end = float(ordered[position + 1][1]["start"]) if position + 1 < len(ordered) else duration
+        end = max(start, min(float(duration), end))
+        if position == 0 and start > 0:
+            chosen_paths.append(video_paths[selected[cue_id]])
+            chosen_durations.append(start)
+        if end - start > 0.02:
+            chosen_paths.append(video_paths[selected[cue_id]])
+            chosen_durations.append(end - start)
+    if not chosen_paths:
+        raise RuntimeError("Timeline adegan dari lirik kosong.")
+    chosen_durations[-1] += max(0.0, duration - sum(chosen_durations))
+    print("[SCENE AI] " + str(len(lyric_cues)) + " baris lirik dicocokkan ke " +
+          str(len(set(selected.values()))) + " video unik.", flush=True)
+    return chosen_paths, chosen_durations
+
 def render_video(project, music_asset, background_asset, music_path, background_path, output_path, workdir, job_id, background_paths=None, background_durations=None):
     duration = probe_duration(music_path)
     settings = project.get("project_settings") or {}
     mode = settings.get("background_mode") or "loop"
+    subtitle_srt, subtitle_cues = make_subtitle_srt(music_path, duration, project, workdir)
+    ai_scene_match = mode == "sequence" and settings.get("ai_scene_match") is True
 
-    if mode == "sequence":
+    if ai_scene_match:
+        source_paths = list(background_paths or [])
+        if not source_paths:
+            raise RuntimeError("Tidak ada video latar untuk dianalisis AI.")
+        paths, segment_durations = analyze_and_match_scenes(source_paths, subtitle_cues, duration)
+        segments = len(paths)
+        crossfades = [0.0] * max(0, segments - 1)
+    elif mode == "sequence":
         paths = list(background_paths or [background_path])
         clip_durations = list(background_durations or [probe_duration(path) for path in paths])
         if not paths or len(paths) != len(clip_durations):
@@ -367,10 +479,11 @@ def render_video(project, music_asset, background_asset, music_path, background_
         speed = min(speed, max(18, int(duration * 1000 / len(quote))))
 
     overlay_list = make_typewriter_sequence(quote, speed, duration, workdir, project)
-    subtitle_srt, subtitle_cues = make_subtitle_srt(music_path, duration, project, workdir)
 
     command = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-nostats", "-progress", "pipe:1", "-y"]
     for path in paths:
+        if ai_scene_match:
+            command += ["-stream_loop", "-1"]
         command += ["-i", str(path)]
     music_index = segments
     overlay_index = segments + 1
@@ -385,15 +498,20 @@ def render_video(project, music_asset, background_asset, music_path, background_
         )
     previous = "v0"
     elapsed = segment_durations[0]
-    for index in range(1, segments):
-        output_label = f"x{index}"
-        fade = crossfades[index - 1]
-        offset = elapsed - sum(crossfades[:index])
-        filters.append(
-            f"[{previous}][v{index}]xfade=transition=fade:duration={fade:.4f}:offset={offset:.4f}[{output_label}]"
-        )
-        previous = output_label
-        elapsed += segment_durations[index]
+    if ai_scene_match:
+        concat_inputs = "".join(f"[v{index}]" for index in range(segments))
+        filters.append(f"{concat_inputs}concat=n={segments}:v=1:a=0[scene_sequence]")
+        previous = "scene_sequence"
+    else:
+        for index in range(1, segments):
+            output_label = f"x{index}"
+            fade = crossfades[index - 1]
+            offset = elapsed - sum(crossfades[:index])
+            filters.append(
+                f"[{previous}][v{index}]xfade=transition=fade:duration={fade:.4f}:offset={offset:.4f}[{output_label}]"
+            )
+            previous = output_label
+            elapsed += segment_durations[index]
     if subtitle_srt:
         subtitle_path = str(subtitle_srt).replace("\\", "/").replace(":", "\\:")
         filters.append(f"[{previous}]tpad=stop_mode=clone:stop_duration={duration:.3f},trim=duration={duration:.3f},setpts=PTS-STARTPTS,subtitles='{subtitle_path}':force_style='FontName=DejaVu Sans,FontSize=18,PrimaryColour=&H00FFFFFF,OutlineColour=&H80000000,BorderStyle=3,Outline=1,Shadow=0,Alignment=2,MarginV=58'[background]")

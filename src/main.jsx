@@ -391,6 +391,7 @@ function App() {
     setThumbnailNotice('');
     setEditingLoadMessage('Membuka data proyek…');
     setEditingProject(null);
+    setCreationMode('standard');
     setVideoFile(null); setVideoUrl(''); setVideoDuration(null);
     setSequenceVideos([]); setAudioFile(null); setAudioUrl(''); setAudioDuration(null);
     setRenderSubmission(null); setRenderError(''); setRenderDownloadUrl('');
@@ -813,7 +814,7 @@ function App() {
       };
 
       const payload = {
-        user_id: userId, category, quote_text: subtitleOnly ? '' : quote.trim(),
+        user_id: userId, category, quote_text: subtitleOnly ? videoFile.name.replace(/\\.[^.]+$/, '') : quote.trim(),
         project_settings: projectSettings, music_asset_id: musicAsset.id,
         background_asset_id: backgroundAsset.id, typing_speed_ms: typingSpeed,
         text_size: textSize, text_color: textColor, text_position: textPosition,
@@ -1128,7 +1129,7 @@ function App() {
                 <div className="preview-header"><div><span className="eyebrow">LIVE PREVIEW</span><h2>Tampilan video</h2></div><span className="ratio-badge">16:9</span></div>
                 <div className="phone-stage landscape-stage">
                   <div className="phone-frame landscape-frame">
-                    {(videoMode === 'loop' ? videoUrl : sequenceVideos[previewSequenceIndex]?.url) ? <video ref={videoRef} className="preview-video" src={videoMode === 'loop' || creationMode === 'subtitle_only' ? videoUrl : sequenceVideos[previewSequenceIndex]?.url} muted={creationMode !== 'subtitle_only'} playsInline loop={creationMode === 'standard' && videoMode === 'loop'} onEnded={() => { if (videoMode === 'sequence' && previewSequenceIndex < sequenceVideos.length - 1) setPreviewSequenceIndex(index => index + 1); }} /> : <div className="preview-placeholder"><div className="placeholder-orb"><Video size={25}/></div><strong>Preview video Anda</strong><span>Unggah video MP4 untuk melihat latar.</span></div>}
+                    {(creationMode === 'subtitle_only' ? videoUrl : (videoMode === 'loop' ? videoUrl : sequenceVideos[previewSequenceIndex]?.url)) ? <video ref={videoRef} className="preview-video" src={videoMode === 'loop' || creationMode === 'subtitle_only' ? videoUrl : sequenceVideos[previewSequenceIndex]?.url} muted={creationMode !== 'subtitle_only'} playsInline loop={creationMode === 'standard' && videoMode === 'loop'} onEnded={() => { if (videoMode === 'sequence' && previewSequenceIndex < sequenceVideos.length - 1) setPreviewSequenceIndex(index => index + 1); }} /> : <div className="preview-placeholder"><div className="placeholder-orb"><Video size={25}/></div><strong>Preview video Anda</strong><span>Unggah video MP4 untuk melihat latar.</span></div>}
                     <div className="video-vignette"/>
                     
                     <div className="phone-bottom"><span>VIDEO PREVIEW</span><span>● ● ●</span></div>

@@ -77,6 +77,7 @@ function App() {
   const [renderError, setRenderError] = useState('');
   const [renderDownloadUrl, setRenderDownloadUrl] = useState('');
   const [category, setCategory] = useState('Kehidupan');
+  const [creationMode, setCreationMode] = useState('standard');
   const [editingProject, setEditingProject] = useState(null);
   const [editingLoadMessage, setEditingLoadMessage] = useState('');
   const [quote, setQuote] = useState(SAMPLE_QUOTE);
@@ -619,12 +620,12 @@ function App() {
   };
   const quoteWords = useMemo(() => quote.trim().length, [quote]);
   const audioValid = audioDuration !== null && Number.isFinite(audioDuration) && audioDuration > 0;
-  const videoValid = videoDuration !== null && videoDuration >= 6.5 && videoDuration <= 9;
+  const videoValid = videoDuration !== null && Number.isFinite(videoDuration) && videoDuration > 0 && (creationMode === 'subtitle_only' || (videoDuration >= 6.5 && videoDuration <= 9));
   const sequenceFadeDurations = sequenceVideos.slice(1).map((item, index) => Math.min(crossfadeSeconds, (sequenceVideos[index]?.duration || 0) / 5, (item.duration || 0) / 5));
   const sequenceEffectiveDuration = sequenceVideos.reduce((sum, item) => sum + (item.duration || 0), 0) - sequenceFadeDurations.reduce((sum, fade) => sum + fade, 0);
   const sequenceReady = sequenceVideos.length > 0 && sequenceVideos.every(item => Number.isFinite(item.duration) && item.duration > 0) && sequenceEffectiveDuration >= (audioDuration || Infinity);
-  const activeVideoReady = videoMode === 'loop' ? Boolean(videoFile && videoValid) : sequenceReady;
-  const canPreview = (videoMode === 'loop' ? Boolean(videoUrl) : sequenceVideos.length > 0) && Boolean(audioUrl);
+  const activeVideoReady = creationMode === 'subtitle_only' ? Boolean(videoFile && videoValid) : (videoMode === 'loop' ? Boolean(videoFile && videoValid) : sequenceReady);
+  const canPreview = creationMode === 'subtitle_only' ? Boolean(videoUrl) : (videoMode === 'loop' ? Boolean(videoUrl) : sequenceVideos.length > 0) && Boolean(audioUrl);
 
   useEffect(() => {
     if (!playing || videoMode !== 'sequence' || !sequenceVideos.length) return;
@@ -717,46 +718,57 @@ function App() {
       setNotice('Masuk terlebih dahulu sebelum membuat video.');
       return;
     }
-    if (!audioFile || !audioValid) { setNotice('Pilih musik MP3 dan tunggu durasinya terbaca.'); return; }
-    const selectedVideos = videoMode === 'loop'
-      ? (videoFile && videoValid ? [{ id: 'loop-background', file: videoFile, duration: videoDuration }] : [])
-      : sequenceVideos;
-    if (!selectedVideos.length) { setNotice('Pilih minimal satu video latar.'); return; }
-    if (videoMode === 'sequence' && !sequenceReady) {
+    const subtitleOnly = creationMode === 'subtitle_only';
+    if (subtitleOnly) {
+      if (!videoFile || !videoValid) { setNotice('Pilih satu MP4 dan tunggu durasi videonya terbaca.'); return; }
+      if (videoFile.size > 100 * 1024 * 1024) { setNotice('Ukuran video MP4 maksimal 100 MB.'); return; }
+    } else {
+      if (!audioFile || !audioValid) { setNotice('Pilih musik MP3 dan tunggu durasinya terbaca.'); return; }
+      if (audioFile.size > 30 * 1024 * 1024) { setNotice('Ukuran MP3 maksimal 30 MB.'); return; }
+    }
+    const selectedVideos = subtitleOnly
+      ? [{ id: 'subtitle-source', file: videoFile, duration: videoDuration }]
+      : (videoMode === 'loop'
+        ? (videoFile && videoValid ? [{ id: 'loop-background', file: videoFile, duration: videoDuration }] : [])
+        : sequenceVideos);
+    if (!selectedVideos.length) { setNotice('Pilih minimal satu video MP4.'); return; }
+    if (!subtitleOnly && videoMode === 'sequence' && !sequenceReady) {
       setNotice(sequenceVideos.some(item => !item.duration)
         ? 'Tunggu sampai durasi semua video terbaca.'
         : 'Total durasi video latar masih kurang dari durasi musik. Tambahkan video lagi.');
       return;
     }
-    if (audioFile.size > 30 * 1024 * 1024) { setNotice('Ukuran MP3 maksimal 30 MB.'); return; }
     const oversized = selectedVideos.find(item => item.file.size > 100 * 1024 * 1024);
     if (oversized) { setNotice('Ukuran setiap video MP4 maksimal 100 MB: ' + oversized.file.name); return; }
 
     setRenderSubmitting(true);
     setNotice('');
     setRenderSubmission(null);
-
     const userId = session.user.id;
     const safeName = (name) => name.toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '').slice(-90) || 'media';
-    const audioPath = `${userId}/${crypto.randomUUID()}-${safeName(audioFile.name)}`;
     const uploadedPaths = [];
     let mediaRows = [];
     let projectSaved = false;
 
     try {
-      const { error: audioUploadError } = await supabase.storage.from('source-audio').upload(audioPath, audioFile, {
-        cacheControl: '3600', upsert: false, contentType: 'audio/mpeg'
-      });
-      if (audioUploadError) throw new Error('Gagal mengunggah MP3: ' + audioUploadError.message);
-      uploadedPaths.push({ bucket: 'source-audio', path: audioPath });
-
-      const { data: musicAsset, error: musicAssetError } = await supabase.from('media_assets').insert({
-        user_id: userId, asset_type: 'music', storage_bucket: 'source-audio',
-        storage_path: audioPath, original_name: audioFile.name, mime_type: 'audio/mpeg',
-        duration_seconds: Number(audioDuration.toFixed(3)), file_size_bytes: audioFile.size
-      }).select('id, asset_type').single();
-      if (musicAssetError) throw new Error('Musik sudah diunggah, tetapi data media gagal disimpan: ' + musicAssetError.message);
-      mediaRows.push(musicAsset);
+      let musicAsset = null;
+      let audioPath = null;
+      if (!subtitleOnly) {
+        audioPath = `${userId}/${crypto.randomUUID()}-${safeName(audioFile.name)}`;
+        const { error: audioUploadError } = await supabase.storage.from('source-audio').upload(audioPath, audioFile, {
+          cacheControl: '3600', upsert: false, contentType: 'audio/mpeg'
+        });
+        if (audioUploadError) throw new Error('Gagal mengunggah MP3: ' + audioUploadError.message);
+        uploadedPaths.push({ bucket: 'source-audio', path: audioPath });
+        const result = await supabase.from('media_assets').insert({
+          user_id: userId, asset_type: 'music', storage_bucket: 'source-audio',
+          storage_path: audioPath, original_name: audioFile.name, mime_type: 'audio/mpeg',
+          duration_seconds: Number(audioDuration.toFixed(3)), file_size_bytes: audioFile.size
+        }).select('id, asset_type').single();
+        if (result.error) throw new Error('Musik sudah diunggah, tetapi data media gagal disimpan: ' + result.error.message);
+        musicAsset = result.data;
+        mediaRows.push(musicAsset);
+      }
 
       const backgroundAssets = [];
       for (let index = 0; index < selectedVideos.length; index += 1) {
@@ -765,16 +777,27 @@ function App() {
         const { error: uploadError } = await supabase.storage.from('source-video').upload(path, item.file, {
           cacheControl: '3600', upsert: false, contentType: 'video/mp4'
         });
-        if (uploadError) throw new Error(`Gagal mengunggah video latar ${index + 1}: ${uploadError.message}`);
+        if (uploadError) throw new Error(`Gagal mengunggah video MP4 ${index + 1}: ` + uploadError.message);
         uploadedPaths.push({ bucket: 'source-video', path });
-        const { data: asset, error: assetError } = await supabase.from('media_assets').insert({
+        const result = await supabase.from('media_assets').insert({
           user_id: userId, asset_type: 'background', storage_bucket: 'source-video',
           storage_path: path, original_name: item.file.name, mime_type: 'video/mp4',
           duration_seconds: Number(item.duration.toFixed(3)), file_size_bytes: item.file.size
         }).select('id, asset_type, original_name').single();
-        if (assetError) throw new Error(`Video latar ${index + 1} sudah diunggah, tetapi data media gagal disimpan: ${assetError.message}`);
+        if (result.error) throw new Error(`Video MP4 ${index + 1} sudah diunggah, tetapi data media gagal disimpan: ` + result.error.message);
+        const asset = result.data;
         mediaRows.push(asset);
         backgroundAssets.push({ ...asset, duration_seconds: Number(item.duration.toFixed(3)), order: index });
+        if (subtitleOnly) {
+          const musicResult = await supabase.from('media_assets').insert({
+            user_id: userId, asset_type: 'music', storage_bucket: 'source-video',
+            storage_path: path, original_name: item.file.name, mime_type: 'video/mp4',
+            duration_seconds: Number(item.duration.toFixed(3)), file_size_bytes: item.file.size
+          }).select('id, asset_type').single();
+          if (musicResult.error) throw new Error('Data audio dari video gagal disiapkan: ' + musicResult.error.message);
+          musicAsset = musicResult.data;
+          mediaRows.push(musicAsset);
+        }
       }
 
       const backgroundAsset = backgroundAssets[0];
@@ -783,54 +806,59 @@ function App() {
         return i > 0 ? [line.slice(0, i).trim().toLocaleLowerCase('id-ID'), line.slice(i + 1).trim()] : null;
       }).filter(item => item && item[0] && item[1]));
       const projectSettings = {
+        subtitle_only: subtitleOnly,
         subtitle_corrections: subtitleCorrectionsMap,
         subtitle_cues: Array.isArray(subtitleCues) ? subtitleCues.map(cue => ({ start: Number(cue.start), end: Number(cue.end), text: String(cue.text || '').trim() })).filter(cue => Number.isFinite(cue.start) && Number.isFinite(cue.end) && cue.end > cue.start && cue.text) : [],
-        background_mode: videoMode,
+        background_mode: subtitleOnly ? 'loop' : videoMode,
         background_sequence: backgroundAssets.map(item => ({ asset_id: item.id, order: item.order, duration_seconds: item.duration_seconds })),
         crossfade_seconds: Number(crossfadeSeconds)
       };
 
-      const payload={user_id:userId,category,quote_text:quote.trim(),project_settings:projectSettings,music_asset_id:musicAsset.id,background_asset_id:backgroundAsset.id,typing_speed_ms:typingSpeed,text_size:textSize,text_color:textColor,text_position:textPosition,resolution:'1920x1080',fps:30,loop_mode:'seamless_adaptive',status:'queued',render_error:null};
-      let project,projectError;
-      if(editingProject?.id){const result=await supabase.from('video_projects').update(payload).eq('id',editingProject.id).eq('user_id',userId).select('id,status,created_at').single();project=result.data;projectError=result.error;}
-      else{const result=await supabase.from('video_projects').insert(payload).select('id,status,created_at').single();project=result.data;projectError=result.error;}
-      if(projectError)throw new Error('Media tersimpan, tetapi proyek gagal disimpan: '+projectError.message);
+      const payload = {
+        user_id: userId, category, quote_text: subtitleOnly ? '' : quote.trim(),
+        project_settings: projectSettings, music_asset_id: musicAsset.id,
+        background_asset_id: backgroundAsset.id, typing_speed_ms: typingSpeed,
+        text_size: textSize, text_color: textColor, text_position: textPosition,
+        resolution: '1920x1080', fps: 30, loop_mode: 'seamless_adaptive',
+        status: 'queued', render_error: null
+      };
+      let project, projectError;
+      if (editingProject?.id) {
+        const result = await supabase.from('video_projects').update(payload).eq('id', editingProject.id).eq('user_id', userId).select('id,status,created_at').single();
+        project = result.data; projectError = result.error;
+      } else {
+        const result = await supabase.from('video_projects').insert(payload).select('id,status,created_at').single();
+        project = result.data; projectError = result.error;
+      }
+      if (projectError) throw new Error('Media tersimpan, tetapi proyek gagal disimpan: ' + projectError.message);
       projectSaved = true;
-
       const { data: job, error: jobError } = await supabase.from('render_jobs').insert({
-        project_id: project.id,
-        user_id: userId,
-        status: 'queued',
-        progress: 0
+        project_id: project.id, user_id: userId, status: 'queued', progress: 0
       }).select('id, status').single();
       if (jobError) {
         await supabase.from('video_projects').update({ status: 'failed', render_error: jobError.message }).eq('id', project.id);
         throw new Error('Proyek dibuat, tetapi antrean render gagal dibuat: ' + jobError.message);
       }
-
       setRenderSubmission({ projectId: project.id, jobId: job.id, status: job.status, createdAt: project.created_at });
       setEditingProject(null);
       setRenderStatus('queued');
       setRenderProgress(0);
       setRenderError('');
       setRenderDownloadUrl('');
-
       const { error: dispatchError } = await supabase.functions.invoke('dispatch-render', {
         body: { project_id: project.id, job_id: job.id }
       });
       if (dispatchError) {
         const message = 'Antrean tersimpan, tetapi runner gagal dipanggil: ' + dispatchError.message;
-        await supabase.from('render_jobs').update({
-          status: 'failed', error_message: message, finished_at: new Date().toISOString()
-        }).eq('id', job.id);
-        await supabase.from('video_projects').update({
-          status: 'failed', render_error: message
-        }).eq('id', project.id);
+        await supabase.from('render_jobs').update({ status: 'failed', error_message: message, finished_at: new Date().toISOString() }).eq('id', job.id);
+        await supabase.from('video_projects').update({ status: 'failed', render_error: message }).eq('id', project.id);
         setRenderStatus('failed');
         setRenderError(message);
         setNotice(message);
       } else {
-        setNotice(editingProject ? 'Perubahan berhasil disimpan. Video sedang disiapkan untuk render ulang.' : 'Proyek berhasil dibuat. GitHub Actions sedang menyiapkan proses render video.');
+        setNotice(subtitleOnly
+          ? 'Video diterima. Sistem lokal KUBANGKATA sedang mengenali audio dan menyusun subtitle.'
+          : (editingProject ? 'Perubahan berhasil disimpan. Video sedang disiapkan untuk render ulang.' : 'Proyek berhasil dibuat. GitHub Actions sedang menyiapkan proses render video.'));
       }
     } catch (error) {
       if (!projectSaved) {

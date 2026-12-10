@@ -845,6 +845,57 @@ function App() {
       setRenderSubmitting(false);
     }
   };
+  const retryProjectRender = async (projectId) => {
+    if (!session?.user?.id || !supabase || !projectId) return;
+    setProjectActionBusy(projectId);
+    try {
+      const { data: jobs, error: jobsError } = await supabase.from('render_jobs')
+        .select('id,status,created_at')
+        .eq('project_id', projectId)
+        .order('created_at', { ascending: false })
+        .limit(1);
+      if (jobsError) throw jobsError;
+      const job = jobs?.[0];
+      if (!job) throw new Error('Antrean render untuk proyek ini tidak ditemukan.');
+
+      const { error: jobResetError } = await supabase.from('render_jobs').update({
+        status: 'queued', progress: 0, error_message: null, finished_at: null
+      }).eq('id', job.id).eq('user_id', session.user.id);
+      if (jobResetError) throw jobResetError;
+      const { error: projectResetError } = await supabase.from('video_projects').update({
+        status: 'queued', render_error: null
+      }).eq('id', projectId).eq('user_id', session.user.id);
+      if (projectResetError) throw projectResetError;
+
+      setRenderSubmission({ projectId, jobId: job.id, status: 'queued', createdAt: job.created_at });
+      setRenderStatus('queued');
+      setRenderProgress(0);
+      setRenderError('');
+      setRenderDownloadUrl('');
+      const { error: dispatchError } = await supabase.functions.invoke('dispatch-render', {
+        body: { project_id: projectId, job_id: job.id }
+      });
+      if (dispatchError) {
+        const message = 'Runner masih gagal dipanggil: ' + dispatchError.message;
+        await supabase.from('render_jobs').update({
+          status: 'failed', error_message: message, finished_at: new Date().toISOString()
+        }).eq('id', job.id);
+        await supabase.from('video_projects').update({
+          status: 'failed', render_error: message
+        }).eq('id', projectId);
+        setRenderStatus('failed');
+        setRenderError(message);
+        throw new Error(message);
+      }
+      setNotice('Runner berhasil dipanggil ulang. Proyek yang sama sedang masuk antrean render.');
+      setHistoryRefresh(value => value + 1);
+    } catch (error) {
+      setNotice('Gagal mencoba ulang runner: ' + (error.message || 'Kesalahan tidak diketahui.'));
+    } finally {
+      setProjectActionBusy('');
+    }
+  };
+
   const stopPreview = () => {
     setPlaying(false);
     if (videoRef.current) videoRef.current.pause();
@@ -1048,6 +1099,7 @@ function App() {
                     <span>ID proyek: {renderSubmission.projectId}</span>
                     <span>Status: {renderStatus.toUpperCase()} · {renderProgress}%</span>
                     {renderError && <span className="render-error-text">{renderError}</span>}
+                    {renderStatus === 'failed' && /runner gagal dipanggil|failed to send a request to the edge function/i.test(renderError) && <button type="button" className="button-secondary" onClick={() => retryProjectRender(renderSubmission.projectId)} disabled={projectActionBusy === renderSubmission.projectId}>{projectActionBusy === renderSubmission.projectId ? 'Memanggil runner…' : 'Coba panggil runner lagi'}</button>}
                     {renderDownloadUrl && <a className="render-download-button" href={renderDownloadUrl} target="_blank" rel="noreferrer"><Download size={14}/> Unduh MP4 hasil render</a>}
                   </div>
                   <span className="queue-pill">{renderStatus.toUpperCase()}</span>
@@ -1142,6 +1194,7 @@ function App() {
                     <span>{item.output_duration_seconds ? formatTime(Number(item.output_duration_seconds)) : '—'} · {new Date(item.created_at).toLocaleDateString('id-ID')}</span>
                     {item.thumbnail_usage && <span title="Pemakaian token AI untuk thumbnail terakhir">AI Thumbnail: {Number(item.thumbnail_usage.total_tokens || 0).toLocaleString('id-ID')} token · US${Number(item.thumbnail_cost_usd || 0).toFixed(6)}</span>}
                     {(item.render_error || item.linkError) && <span className="video-result-error">{item.render_error || item.linkError}</span>}
+                    {item.status === 'failed' && /runner gagal dipanggil|failed to send a request to the edge function/i.test(item.render_error || '') && <button type="button" className="button-secondary video-result-edit-button" onClick={() => retryProjectRender(item.id)} disabled={projectActionBusy === item.id}><Play size={15}/><span>{projectActionBusy === item.id ? 'Memanggil runner…' : 'Coba render lagi'}</span></button>}
 
                     <button type="button" className="button-secondary video-result-edit-button" onClick={() => editProject(item)} disabled={projectActionBusy === item.id}><Pencil size={15}/><span>{projectActionBusy === item.id ? 'Membuka editor…' : 'Edit Video'}</span></button>
                     <button type="button" className="button-secondary video-result-edit-button video-result-subtitle-button" onClick={() => editProject(item, { focusSubtitle: true })} disabled={projectActionBusy === item.id}><Captions size={15}/><span>{projectActionBusy === item.id ? 'Membuka editor…' : 'Edit Subtitle'}</span></button>

@@ -701,15 +701,13 @@ function App() {
   };
 
   const startPreview = async () => {
-    if (!canPreview) { setNotice('Lengkapi kata-kata, video MP4, dan musik MP3 terlebih dahulu.'); return; }
-    if (!audioValid) { setNotice('Pilih musik MP3 dan tunggu durasinya terbaca.'); return; }
-    if (!activeVideoReady) { setNotice(videoMode === 'loop' ? 'Durasi video tunggal harus 6,5–9 detik.' : 'Total durasi video berurutan belum cukup untuk menutup musik. Tambahkan klip.'); return; }
-    setNotice('');
-    setTyped('');
-    setPlaying(true);
-    if (videoMode === 'sequence') setPreviewSequenceIndex(0);
-    if (videoRef.current) { videoRef.current.currentTime = 0; videoRef.current.loop = videoMode === 'loop'; videoRef.current.play().catch(() => {}); }
-    if (audioRef.current) { audioRef.current.currentTime = 0; await audioRef.current.play().catch(() => {}); }
+    if (!canPreview) { setNotice(creationMode === 'subtitle_only' ? 'Pilih video MP4 terlebih dahulu.' : 'Lengkapi video MP4 dan musik MP3 terlebih dahulu.'); return; }
+    if (creationMode === 'standard' && !audioValid) { setNotice('Pilih musik MP3 dan tunggu durasinya terbaca.'); return; }
+    if (!activeVideoReady) { setNotice(creationMode === 'subtitle_only' ? 'Tunggu durasi video terbaca.' : (videoMode === 'loop' ? 'Durasi video tunggal harus 6,5–9 detik.' : 'Total durasi video berurutan belum cukup untuk menutup musik. Tambahkan klip.')); return; }
+    setNotice(''); setTyped(''); setPlaying(true);
+    if (videoMode === 'sequence' && creationMode === 'standard') setPreviewSequenceIndex(0);
+    if (videoRef.current) { videoRef.current.currentTime = 0; videoRef.current.loop = creationMode === 'standard' && videoMode === 'loop'; videoRef.current.play().catch(() => {}); }
+    if (audioRef.current && creationMode === 'standard') { audioRef.current.currentTime = 0; await audioRef.current.play().catch(() => {}); }
   };
 
   const createVideoProject = async () => {
@@ -883,7 +881,8 @@ function App() {
     setSubtitleCues([]);
     setSubtitleCorrections('');
     setEditingProject(null);
-    setNotice('Proyek baru siap. Masukkan satu kata-kata bijak.');
+    setCreationMode('standard');
+    setNotice('Proyek baru siap. Pilih mode pembuatan video.');
   };
 
   const navItems = [
@@ -1010,7 +1009,21 @@ function App() {
               </div>
 
               <div className="panel" id="media-upload">
-                <div className="panel-heading"><div className="step-number">02</div><div><h2>Media & musik</h2><p>Unggah aset yang akan dirangkai.</p></div><span className="panel-tag">MP3 + MP4</span></div>
+                <div className="panel-heading"><div className="step-number">02</div><div><h2>Media & musik</h2><p>Pilih mode pembuatan video.</p></div><span className="panel-tag">{creationMode === 'subtitle_only' ? 'SUBTITLE MP4' : 'MP3 + MP4'}</span></div>
+                <div className="video-mode-switch" style={{display:'flex',gap:8,marginBottom:16,flexWrap:'wrap'}}>
+                  <button type="button" className={creationMode === 'standard' ? 'button-primary' : 'button-secondary'} onClick={() => { setCreationMode('standard'); setNotice('Mode video biasa dipilih.'); }}>Buat Video Biasa</button>
+                  <button type="button" className={creationMode === 'subtitle_only' ? 'button-primary' : 'button-secondary'} onClick={() => { setCreationMode('subtitle_only'); setNotice('Mode subtitle otomatis dipilih. Unggah MP4 yang sudah memiliki audio.'); }}>Tambah Subtitle Otomatis</button>
+                </div>
+                {creationMode === 'subtitle_only' ? (
+                  <div className="upload-grid"><div className="upload-block">
+                    <div className="upload-title"><div className="upload-icon video"><Captions size={17}/></div><div><strong>Video MP4 sumber</strong><span>Audio asli akan dikenali otomatis dan disinkronkan menjadi subtitle.</span></div></div>
+                    <input ref={videoInputRef} type="file" accept="video/mp4,.mp4" hidden onChange={e => handleVideo(e.target.files?.[0])}/>
+                    <button type="button" className={`dropzone ${videoFile ? 'has-file' : ''}`} onClick={() => videoInputRef.current?.click()}>{videoFile ? <><CheckCircle2 size={20}/><strong>{videoFile.name}</strong><span>{videoDuration ? formatTime(videoDuration) : 'Memeriksa durasi…'}</span></> : <><Upload size={20}/><strong>Pilih satu video MP4</strong><span>Video harus sudah memiliki suara atau musik.</span></>}</button>
+                    {videoError && <div className="validation error"><AlertCircle size={13}/>{videoError}</div>}
+                    {videoDuration !== null && <div className="validation success"><CheckCircle2 size={13}/>Durasi {formatTime(videoDuration)} · siap diproses</div>}
+                    <div className="render-hint">Tidak perlu mengunggah MP3 atau mengetik lirik. Gambar dan audio asli video akan dipertahankan.</div>
+                  </div></div>
+                ) : (
                 <div className="upload-grid">
                   <div className="upload-block">
                     <div className="upload-title"><div className="upload-icon video"><FileVideo size={17}/></div><div><strong>Video latar</strong><span>Pilih satu video loop atau susun beberapa video tanpa pengulangan</span></div></div>
@@ -1055,12 +1068,13 @@ function App() {
                     {audioDuration !== null && <div className={`validation ${audioValid ? 'success' : 'error'}`}>{audioValid ? <CheckCircle2 size={13}/> : <AlertCircle size={13}/>}Durasi {formatTime(audioDuration)} {audioValid ? 'sesuai' : 'harus 40–60 detik'}</div>}
                   </div>
                 </div>
+                )}
                 {videoUrl && <video className="hidden-probe" src={videoUrl} muted playsInline onLoadedMetadata={e => setVideoDuration(e.currentTarget.duration)} />}
-                {audioUrl && <audio ref={audioRef} className="hidden-probe" src={audioUrl} onLoadedMetadata={e => setAudioDuration(e.currentTarget.duration)} onEnded={() => { setPlaying(false); if (videoRef.current) videoRef.current.pause(); }} />}
+                {creationMode === 'standard' && audioUrl && <audio ref={audioRef} className="hidden-probe" src={audioUrl} onLoadedMetadata={e => setAudioDuration(e.currentTarget.duration)} onEnded={() => { setPlaying(false); if (videoRef.current) videoRef.current.pause(); }} />}
                 <div className="render-action-row">
-                  <div><strong>Siap membuat video?</strong><span>{videoMode === 'loop' ? 'Satu video akan di-loop sampai musik selesai.' : 'Klip disusun sesuai urutan, crossfade lembut, tanpa loop. Durasi akhir mengikuti musik.'}</span></div>
+                  <div><strong>{creationMode === 'subtitle_only' ? 'Siap membuat subtitle?' : 'Siap membuat video?'}</strong><span>{creationMode === 'subtitle_only' ? 'Audio MP4 akan ditranskripsi secara lokal dan video asli tetap dipertahankan.' : (videoMode === 'loop' ? 'Satu video akan di-loop sampai musik selesai.' : 'Klip disusun sesuai urutan, crossfade lembut, tanpa loop. Durasi akhir mengikuti musik.')}</span></div>
                   <button className="button-primary render-button" onClick={createVideoProject} disabled={renderSubmitting || !session}>
-                    <Clapperboard size={16}/>{renderSubmitting ? (editingProject ? 'Menyimpan & render ulang…' : 'Mengunggah & membuat…') : editingProject ? 'Simpan & Render Ulang' : 'Buat Video'}
+                    <Clapperboard size={16}/>{renderSubmitting ? (editingProject ? 'Menyimpan & render ulang…' : 'Mengunggah & membuat…') : editingProject ? 'Simpan & Render Ulang' : creationMode === 'subtitle_only' ? 'Buat Subtitle Otomatis' : 'Buat Video'}
                   </button>
                 </div>
                 {!session && <div className="render-hint">Masuk ke akun untuk mengunggah media dan membuat proyek video.</div>}
@@ -1114,14 +1128,14 @@ function App() {
                 <div className="preview-header"><div><span className="eyebrow">LIVE PREVIEW</span><h2>Tampilan video</h2></div><span className="ratio-badge">16:9</span></div>
                 <div className="phone-stage landscape-stage">
                   <div className="phone-frame landscape-frame">
-                    {(videoMode === 'loop' ? videoUrl : sequenceVideos[previewSequenceIndex]?.url) ? <video ref={videoRef} className="preview-video" src={videoMode === 'loop' ? videoUrl : sequenceVideos[previewSequenceIndex]?.url} muted playsInline loop={videoMode === 'loop'} onEnded={() => { if (videoMode === 'sequence' && previewSequenceIndex < sequenceVideos.length - 1) setPreviewSequenceIndex(index => index + 1); }} /> : <div className="preview-placeholder"><div className="placeholder-orb"><Video size={25}/></div><strong>Preview video Anda</strong><span>Unggah video MP4 untuk melihat latar.</span></div>}
+                    {(videoMode === 'loop' ? videoUrl : sequenceVideos[previewSequenceIndex]?.url) ? <video ref={videoRef} className="preview-video" src={videoMode === 'loop' || creationMode === 'subtitle_only' ? videoUrl : sequenceVideos[previewSequenceIndex]?.url} muted={creationMode !== 'subtitle_only'} playsInline loop={creationMode === 'standard' && videoMode === 'loop'} onEnded={() => { if (videoMode === 'sequence' && previewSequenceIndex < sequenceVideos.length - 1) setPreviewSequenceIndex(index => index + 1); }} /> : <div className="preview-placeholder"><div className="placeholder-orb"><Video size={25}/></div><strong>Preview video Anda</strong><span>Unggah video MP4 untuk melihat latar.</span></div>}
                     <div className="video-vignette"/>
                     
                     <div className="phone-bottom"><span>VIDEO PREVIEW</span><span>● ● ●</span></div>
                   </div>
                 </div>
                 <div className="preview-controls"><button className={playing ? 'control-playing' : ''} onClick={playing ? stopPreview : startPreview}><Play size={15} fill="currentColor"/>{playing ? 'Sedang preview' : 'Putar preview'}</button><span><span className="live-dot"/> {playing ? 'LIVE' : 'SIAP'}</span></div>
-                <div className="preview-audio">{audioUrl ? <><Music2 size={15}/><div><strong>{audioFile?.name}</strong><span>{audioDuration ? formatTime(audioDuration) : 'Membaca durasi'}</span></div></> : <><Music2 size={15}/><div><strong>Belum ada musik</strong><span>Unggah MP3 untuk preview penuh</span></div></>}</div>
+                <div className="preview-audio">{creationMode === 'subtitle_only' ? <><Captions size={15}/><div><strong>Audio dari video MP4</strong><span>Audio asli dipertahankan</span></div></> : audioUrl ? <><Music2 size={15}/><div><strong>{audioFile?.name}</strong><span>{audioDuration ? formatTime(audioDuration) : 'Membaca durasi'}</span></div></> : <><Music2 size={15}/><div><strong>Belum ada musik</strong><span>Unggah MP3 untuk preview penuh</span></div></>}</div>
               </div>
 
             </aside>

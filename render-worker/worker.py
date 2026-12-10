@@ -360,7 +360,7 @@ def analyze_and_match_scenes(video_paths, lyric_cues, duration):
     for batch_start in range(0, len(video_paths), 5):
         content = [{"type": "text", "text":
             "Analisis sampel frame tiap video. Jelaskan aksi, objek, tempat, dan suasana yang benar-benar terlihat. "
-            "Jangan menebak. Balas JSON {clips:[{id:0,description:'...'}]} dalam bahasa Indonesia."}]
+            "Jangan menebak. Balas JSON valid dengan bentuk: {\"clips\":[{\"id\":0,\"description\":\"deskripsi\"}]} dalam bahasa Indonesia."}]
         batch = video_paths[batch_start:batch_start + 5]
         for local_index, path in enumerate(batch):
             clip_id = batch_start + local_index
@@ -397,7 +397,7 @@ def analyze_and_match_scenes(video_paths, lyric_cues, duration):
     prompt = (
         "Cocokkan setiap lirik dengan satu klip yang paling menggambarkan makna/tindakan lirik. "
         "Prioritaskan aksi yang tampak, lalu suasana/konteks. Klip boleh dipakai ulang jika paling cocok. "
-        "Jangan memilih berdasarkan urutan atau acak. Balas JSON {matches:[{cue_id:0,clip_id:0}]}.\\n"
+        "Jangan memilih berdasarkan urutan atau acak. Balas JSON valid dengan bentuk {\"matches\":[{\"cue_id\":0,\"clip_id\":0}]}.\\n"
         + "Katalog: " + json.dumps(descriptions, ensure_ascii=False)
         + "\\nLirik: " + json.dumps(cue_payload, ensure_ascii=False)
     )

@@ -418,7 +418,7 @@ def analyze_and_match_scenes(video_paths, lyric_cues, duration):
             "Lengkapi pencocokan untuk SEMUA lirik berikut. Untuk setiap cue_id wajib pilih tepat satu "
             "clip_id yang valid dari katalog. Pilih adegan dengan makna/aksi paling dekat; bila tidak ada "
             "yang persis, pilih konteks visual terdekat. Klip boleh dipakai berulang. Jangan menghilangkan "
-            "cue apa pun. Balas JSON {\\"matches\\":[{\\"cue_id\\":0,\\"clip_id\\":0}]}.\\n"
+            "cue apa pun. Balas JSON dengan objek matches berisi cue_id dan clip_id.\\n"
             + "Katalog: " + json.dumps(descriptions, ensure_ascii=False)
             + "\\nLirik yang belum cocok: " + json.dumps(missing_payload, ensure_ascii=False)
         )

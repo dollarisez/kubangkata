@@ -814,7 +814,7 @@ function App() {
       };
 
       const payload = {
-        user_id: userId, category, quote_text: subtitleOnly ? videoFile.name.replace(/\\.[^.]+$/, '') : quote.trim(),
+        user_id: userId, category, quote_text: subtitleOnly ? videoFile.name.replace(/\.[^.]+$/, '') : quote.trim(),
         project_settings: projectSettings, music_asset_id: musicAsset.id,
         background_asset_id: backgroundAsset.id, typing_speed_ms: typingSpeed,
         text_size: textSize, text_color: textColor, text_position: textPosition,

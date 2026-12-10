@@ -854,6 +854,7 @@ function App() {
 
   const resetProject = () => {
     stopPreview();
+    setAiSceneMatch(false);
     setQuote('');
     setSubtitleCues([]);
     setSubtitleCorrections('');

@@ -330,51 +330,58 @@ def make_subtitle_srt(music_path, duration, project, folder):
 
 
 def render_video(project, music_asset, background_asset, music_path, background_path, output_path, workdir, job_id, background_paths=None, background_durations=None):
-    duration = probe_duration(music_path)
     settings = project.get("project_settings") or {}
-    mode = settings.get("background_mode") or "loop"
+    subtitle_only = bool(settings.get("subtitle_only"))
+    duration = probe_duration(background_path) if subtitle_only else probe_duration(music_path)
 
-    if mode == "sequence":
-        paths = list(background_paths or [background_path])
-        clip_durations = list(background_durations or [probe_duration(path) for path in paths])
-        if not paths or len(paths) != len(clip_durations):
-            raise RuntimeError("Daftar video latar berurutan tidak lengkap.")
-        requested_fade = max(0.0, min(1.0, float(settings.get("crossfade_seconds") or 0.5)))
-        fades = [min(requested_fade, clip_durations[index - 1] / 5, clip_durations[index] / 5) for index in range(1, len(paths))]
-        effective_duration = sum(clip_durations) - sum(fades)
-        if effective_duration + 0.05 < duration:
-            raise RuntimeError(
-                f"Durasi video berurutan hanya {effective_duration:.2f} detik, "
-                f"sedangkan musik {duration:.2f} detik. Tambahkan video latar."
-            )
-        segments = len(paths)
-        segment_durations = clip_durations
-        crossfades = fades
+    if subtitle_only:
+        # Subtitle-only mode preserves the uploaded MP4 as the source video.
+        # Its original audio is extracted by process_job and passed to the
+        # existing local make_subtitle_srt transcription pipeline.
+        paths = [background_path]
+        segment_durations = [duration]
+        crossfades = []
+        segments = 1
+        overlay_list = None
     else:
-        clip_duration = probe_duration(background_path)
-        if not 6.5 <= clip_duration <= 9.0:
-            raise RuntimeError(f"Durasi video latar mode loop {clip_duration:.1f} detik harus 6,5–9 detik.")
-        crossfade = min(CROSSFADE_SECONDS, clip_duration / 5)
-        step = clip_duration - crossfade
-        segments = max(1, math.ceil(max(0, duration - clip_duration) / step) + 1)
-        paths = [background_path] * segments
-        segment_durations = [clip_duration] * segments
-        crossfades = [crossfade] * max(0, segments - 1)
+        mode = settings.get("background_mode") or "loop"
+        if mode == "sequence":
+            paths = list(background_paths or [background_path])
+            clip_durations = list(background_durations or [probe_duration(path) for path in paths])
+            if not paths or len(paths) != len(clip_durations):
+                raise RuntimeError("Daftar video latar berurutan tidak lengkap.")
+            requested_fade = max(0.0, min(1.0, float(settings.get("crossfade_seconds") or 0.5)))
+            fades = [min(requested_fade, clip_durations[index - 1] / 5, clip_durations[index] / 5) for index in range(1, len(paths))]
+            effective_duration = sum(clip_durations) - sum(fades)
+            if effective_duration + 0.05 < duration:
+                raise RuntimeError(
+                    f"Durasi video berurutan hanya {effective_duration:.2f} detik, "
+                    f"sedangkan musik {duration:.2f} detik. Tambahkan video latar."
+                )
+            segments = len(paths)
+            segment_durations = clip_durations
+            crossfades = fades
+        else:
+            clip_duration = probe_duration(background_path)
+            if not 6.5 <= clip_duration <= 9.0:
+                raise RuntimeError(f"Durasi video latar mode loop {clip_duration:.1f} detik harus 6,5–9 detik.")
+            crossfade = min(CROSSFADE_SECONDS, clip_duration / 5)
+            step = clip_duration - crossfade
+            segments = max(1, math.ceil(max(0, duration - clip_duration) / step) + 1)
+            paths = [background_path] * segments
+            segment_durations = [clip_duration] * segments
+            crossfades = [crossfade] * max(0, segments - 1)
 
-    speed = int(project.get("typing_speed_ms") or 55)
-    quote = project["quote_text"].strip()
-    if quote:
-        speed = min(speed, max(18, int(duration * 1000 / len(quote))))
+        speed = int(project.get("typing_speed_ms") or 55)
+        quote = str(project.get("quote_text") or "").strip()
+        if quote:
+            speed = min(speed, max(18, int(duration * 1000 / len(quote))))
+        overlay_list = make_typewriter_sequence(quote, speed, duration, workdir, project)
 
-    overlay_list = make_typewriter_sequence(quote, speed, duration, workdir, project)
     subtitle_srt, subtitle_cues = make_subtitle_srt(music_path, duration, project, workdir)
-
     command = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-nostats", "-progress", "pipe:1", "-y"]
     for path in paths:
         command += ["-i", str(path)]
-    music_index = segments
-    overlay_index = segments + 1
-    command += ["-i", str(music_path), "-f", "concat", "-safe", "0", "-i", str(overlay_list)]
 
     filters = []
     for index, clip_duration in enumerate(segment_durations):
@@ -394,20 +401,28 @@ def render_video(project, music_asset, background_asset, music_path, background_
         )
         previous = output_label
         elapsed += segment_durations[index]
+
     if subtitle_srt:
         subtitle_path = str(subtitle_srt).replace("\\", "/").replace(":", "\\:")
         filters.append(f"[{previous}]tpad=stop_mode=clone:stop_duration={duration:.3f},trim=duration={duration:.3f},setpts=PTS-STARTPTS,subtitles='{subtitle_path}':force_style='FontName=DejaVu Sans,FontSize=18,PrimaryColour=&H00FFFFFF,OutlineColour=&H80000000,BorderStyle=3,Outline=1,Shadow=0,Alignment=2,MarginV=58'[background]")
     else:
         filters.append(f"[{previous}]tpad=stop_mode=clone:stop_duration={duration:.3f},trim=duration={duration:.3f},setpts=PTS-STARTPTS[background]")
-    filters.append(
-        f"[{overlay_index}:v]fps={FPS},format=rgba,"
-        f"tpad=stop_mode=clone:stop_duration={duration:.3f}[typing]"
-    )
-    filters.append("[background][typing]overlay=shortest=0:format=auto,format=yuv420p[vout]")
 
-    # Keep the rendered MP4 safely below Supabase Free's 50 MB global limit.
-    # Allocate 44,000,000 bytes to the complete MP4, reserve 3% for container
-    # overhead, and calculate the video bitrate from the actual music duration.
+    if subtitle_only:
+        filters.append("[background]format=yuv420p[vout]")
+        audio_input_index = 1
+        command += ["-i", str(music_path)]
+        audio_map = f"{audio_input_index}:a:0"
+    else:
+        overlay_index = segments + 1
+        command += ["-i", str(music_path), "-f", "concat", "-safe", "0", "-i", str(overlay_list)]
+        filters.append(
+            f"[{overlay_index}:v]fps={FPS},format=rgba,"
+            f"tpad=stop_mode=clone:stop_duration={duration:.3f}[typing]"
+        )
+        filters.append("[background][typing]overlay=shortest=0:format=auto,format=yuv420p[vout]")
+        audio_map = f"{segments}:a:0"
+
     target_size_bytes = 44_000_000
     audio_bitrate = 128_000
     total_bitrate = (target_size_bytes * 8 / duration) * 0.97
@@ -416,13 +431,13 @@ def render_video(project, music_asset, background_asset, music_path, background_
     print(
         f"[ENCODE] 1080p H.264; target <=44 MB; "
         f"video={video_bitrate // 1000} kbps audio={audio_bitrate // 1000} kbps "
-        f"duration={duration:.1f}s",
+        f"duration={duration:.1f}s subtitle_only={subtitle_only}",
         flush=True,
     )
 
     command += [
         "-filter_complex", ";".join(filters),
-        "-map", "[vout]", "-map", f"{music_index}:a:0",
+        "-map", "[vout]", "-map", audio_map,
         "-t", f"{duration:.3f}",
         "-c:v", "libx264", "-preset", "veryfast",
         "-b:v", str(video_bitrate), "-maxrate", str(max_video_bitrate),
@@ -487,7 +502,6 @@ def process_job(job):
         folder = Path(temp)
         music_path = folder / "music.mp3"
         output_path = folder / "final.mp4"
-        storage_download(music_asset["storage_bucket"], music_asset["storage_path"], music_path)
         db_patch("render_jobs", {"id": job_id}, {"progress": 8})
         for index, asset in enumerate(background_assets):
             background_path = folder / f"background-{index:03d}.mp4"
@@ -496,6 +510,17 @@ def process_job(job):
             if settings.get("background_mode") != "sequence":
                 background_durations.append(probe_duration(background_path))
             db_patch("render_jobs", {"id": job_id}, {"progress": 10 + int((index + 1) / len(background_assets) * 5)})
+        if settings.get("subtitle_only"):
+            # Extract the original MP4 audio locally; no OpenAI or external API is used.
+            extraction = subprocess.run([
+                "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+                "-i", str(background_paths[0]), "-vn", "-ac", "2", "-ar", "44100",
+                "-b:a", "160k", str(music_path),
+            ], capture_output=True, text=True, timeout=600)
+            if extraction.returncode != 0:
+                raise RuntimeError("Video tidak memiliki audio yang dapat diproses: " + extraction.stderr[-1200:])
+        else:
+            storage_download(music_asset["storage_bucket"], music_asset["storage_path"], music_path)
         duration, subtitle_cues = render_video(
             project, music_asset, background_assets[0], music_path, background_paths[0],
             output_path, folder, job_id, background_paths=background_paths,

@@ -19,10 +19,11 @@ The production setup uses GitHub Actions standard Ubuntu runners. This repositor
 1. In GitHub, open **Settings → Secrets and variables → Actions → New repository secret**.
 2. Add `SUPABASE_URL` with value `https://apboubcxbzlymjqswrot.supabase.co`.
 3. Add `SUPABASE_SECRET_KEY` with the server-side Supabase **Secret key**. The legacy `service_role` key is also accepted. Never use a publishable key here.
-4. Create a GitHub fine-grained personal access token for only the `dollarisez/kubangkata` repository. Grant **Actions: Read and write**. No other repository permissions are needed.
-5. In Supabase Dashboard, open **Edge Functions → Secrets** and add `GITHUB_ACTIONS_TOKEN` with the fine-grained token value.
-6. The Supabase Edge Function `dispatch-render` is deployed. It validates the signed-in user's project and queued job before dispatching the workflow.
-7. Confirm the GitHub Actions workflow **KUBANGKATA Render** is enabled in the repository's **Actions** tab.
+4. Add `OPENAI_API_KEY` with your OpenAI API key if you want to use **AI cocokkan adegan dengan lirik**. Keep it only as a GitHub repository secret; never put it in the website/browser or source code.
+5. Create a GitHub fine-grained personal access token for only the `dollarisez/kubangkata` repository. Grant **Actions: Read and write**. No other repository permissions are needed.
+6. In Supabase Dashboard, open **Edge Functions → Secrets** and add `GITHUB_ACTIONS_TOKEN` with the fine-grained token value.
+7. The Supabase Edge Function `dispatch-render` is deployed. It validates the signed-in user's project and queued job before dispatching the workflow.
+8. Confirm the GitHub Actions workflow **KUBANGKATA Render** is enabled in the repository's **Actions** tab.
 
 ### How it works
 1. The website uploads MP3 and MP4 to private Supabase Storage and creates a project plus queued render job.

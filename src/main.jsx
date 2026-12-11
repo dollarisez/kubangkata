@@ -352,6 +352,40 @@ function App() {
     } finally { setYoutubeMetadataBusy(''); }
   };
 
+  const generateAllYoutubeMetadata = async () => {
+    if (!session?.user?.id || !supabase || youtubeMetadataBusy) return;
+    const pending = renderHistory.filter(item => item.is_video_ok && item.status === 'completed' && item.output_bucket && item.output_path && item.youtube_metadata_status !== 'ready');
+    if (!pending.length) {
+      setThumbnailNotice('Semua video di Video OK sudah memiliki Instrumen YouTube.');
+      return;
+    }
+    setYoutubeMetadataBusy('bulk');
+    setThumbnailNotice('Membuat Instrumen YouTube: 0/' + pending.length + '…');
+    let success = 0;
+    const failures = [];
+    for (const project of pending) {
+      try {
+        const { data, error } = await supabase.functions.invoke('generate-youtube-metadata', { body: { project_id: project.id } });
+        if (error) {
+          let detail = error.message || 'Gagal membuat instrumen YouTube.';
+          try { const response = error.context; if (response && typeof response.clone === 'function') { const payload = await response.clone().json(); if (payload?.error) detail = payload.error; } } catch {}
+          throw new Error(detail);
+        }
+        if (!data?.success) throw new Error(data?.error || 'Sistem belum mengonfirmasi pembuatan metadata.');
+        success += 1;
+        setRenderHistory(rows => rows.map(row => row.id === project.id ? { ...row, youtube_title: data.title, youtube_description: data.description, youtube_tags: data.tags, youtube_metadata_status: 'ready', youtube_metadata_generated_at: new Date().toISOString() } : row));
+        setThumbnailNotice('Membuat Instrumen YouTube: ' + success + '/' + pending.length + '…');
+      } catch (error) {
+        failures.push((project.project_settings?.display_title || project.quote_text || project.id) + ': ' + (error.message || 'Kesalahan tidak diketahui.'));
+      }
+    }
+    setYoutubeMetadataBusy('');
+    setHistoryRefresh(value => value + 1);
+    setThumbnailNotice(failures.length
+      ? 'Selesai: ' + success + ' instrumen berhasil dibuat, ' + failures.length + ' gagal. ' + failures.join(' | ')
+      : 'Berhasil membuat Instrumen YouTube untuk ' + success + ' video. Semua judul, deskripsi, dan tag tersimpan.');
+  };
+
   const moveProjectCategory = async (project, nextCategory) => {
     if (!session?.user?.id || !supabase || !['Motivasi', 'Renungan', 'Kehidupan'].includes(nextCategory)) return;
     if (project.category === nextCategory) {
@@ -1173,6 +1207,7 @@ function App() {
                   <Download size={15}/>{bulkDownloadBusy === 'thumbnail' ? 'Mengunduh thumbnail…' : 'Download Semua Thumbnail'}
                 </button>
               </div>}
+              {activeNav === 'Video OK' && <button type="button" className="button-primary" onClick={generateAllYoutubeMetadata} disabled={Boolean(youtubeMetadataBusy) || !renderHistory.some(item => item.is_video_ok && item.status === 'completed' && item.youtube_metadata_status !== 'ready')}><WandSparkles size={15}/>{youtubeMetadataBusy === 'bulk' ? 'Membuat semua instrumen…' : 'Buat semua Instrumen YouTube'}</button>}
               <button className="history-refresh-button" onClick={() => setHistoryRefresh(value => value + 1)}>Muat ulang</button>
             </div>
             {activeNav === 'Hasil Video' && <div className="history-category-tabs" role="tablist" aria-label="Filter kategori video">

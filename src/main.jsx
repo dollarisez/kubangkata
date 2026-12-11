@@ -1182,6 +1182,7 @@ function App() {
 
                     <button type="button" className="button-secondary video-result-edit-button" onClick={() => editProject(item)} disabled={projectActionBusy === item.id}><Pencil size={15}/><span>{projectActionBusy === item.id ? 'Membuka editor…' : 'Edit Video'}</span></button>
                     <button type="button" className="button-secondary video-result-edit-button video-result-subtitle-button" onClick={() => editProject(item, { focusSubtitle: true })} disabled={projectActionBusy === item.id}><Captions size={15}/><span>{projectActionBusy === item.id ? 'Membuka editor…' : 'Edit Subtitle'}</span></button>
+                    {activeNav === 'Hasil Video' && <button type="button" className="button-secondary video-result-edit-button" onClick={() => moveProject(item, true)} disabled={projectActionBusy === item.id || item.status !== 'completed'}><FolderInput size={15}/><span>{projectActionBusy === item.id ? 'Memindahkan…' : 'Pindah ke Video OK'}</span></button>}
                     {activeNav === 'Hasil Video' && <button type="button" className="button-secondary video-result-edit-button" onClick={() => deleteProject(item)} disabled={projectActionBusy === item.id} style={{color:'#dc2626',borderColor:'rgba(220,38,38,.35)'}}><Trash2 size={15}/><span>{projectActionBusy === item.id ? 'Menghapus…' : 'Hapus Video'}</span></button>}
                   </div>
                 </article>)}</div>}

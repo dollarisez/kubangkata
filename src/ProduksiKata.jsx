@@ -110,6 +110,7 @@ export default function ProduksiKata({ session, supabase }) {
   const [draftSearch, setDraftSearch] = useState('');
   const [selectedMusicProjects, setSelectedMusicProjects] = useState([]);
   const [bulkMusicId, setBulkMusicId] = useState('');
+  const [bulkMoveBusy, setBulkMoveBusy] = useState(false);
 
   const loadData = useCallback(async () => {
     if (!userId || !supabase) { setProjects([]); setAssets({ background: [], music: [], thumbnail: [], video: [] }); setLoading(false); return; }
@@ -619,6 +620,114 @@ export default function ProduksiKata({ session, supabase }) {
     finally { setBusy(''); }
   }
 
+  function getProjectSettings(project) {
+    if (typeof project?.project_settings === 'string') {
+      try { return JSON.parse(project.project_settings); } catch { return {}; }
+    }
+    return project?.project_settings || {};
+  }
+
+  async function moveProjectToVideoOk(project) {
+    const settings = getProjectSettings(project);
+    if (project.status !== 'completed' || !project.output_bucket || !project.output_path) {
+      throw new Error('Video harus selesai dirender dan file MP4 tersedia sebelum dipindahkan.');
+    }
+    if (String(project.quote_text || '').length > 1000) {
+      throw new Error('Isi kata bijak melebihi batas 1.000 karakter pada Video OK.');
+    }
+    const { data: existing, error: lookupError } = await supabase.from('video_projects')
+      .select('id')
+      .eq('user_id', userId)
+      .contains('project_settings', { produksi_kata_project_id: project.id })
+      .maybeSingle();
+    if (lookupError) throw lookupError;
+
+    let targetId = existing?.id || null;
+    if (targetId) {
+      const { error: updateTargetError } = await supabase.from('video_projects')
+        .update({ is_video_ok: true })
+        .eq('id', targetId).eq('user_id', userId);
+      if (updateTargetError) throw updateTargetError;
+    } else {
+      const ratio = project.aspect_ratio || settings.canvas_ratio || '9:16';
+      const targetSettings = {
+        ...settings,
+        workflow_type: settings.workflow_type || 'kata_bijak',
+        produksi_kata_project_id: project.id,
+        source: 'produksi_kata'
+      };
+      const { data: inserted, error: insertError } = await supabase.from('video_projects').insert({
+        user_id: userId,
+        category: project.category || classifyCategory((project.title || '') + ' ' + (project.quote_text || '')),
+        quote_text: project.quote_text || project.title || '',
+        typing_speed_ms: Math.min(300, Math.max(18, Number(settings.typing_speed_ms || 55))),
+        resolution: ratio === '16:9' ? '1920x1080' : '1080x1920',
+        fps: 30,
+        loop_mode: 'seamless_adaptive',
+        status: 'completed',
+        output_bucket: project.output_bucket,
+        output_path: project.output_path,
+        output_duration_seconds: project.output_duration_seconds || null,
+        text_color: ['cyan', 'white', 'gold'].includes(settings.text_color) ? settings.text_color : 'white',
+        text_position: ['upper', 'center', 'lower'].includes(settings.text_position) ? settings.text_position : 'center',
+        text_size: Math.min(96, Math.max(42, Number(settings.text_size || 72))),
+        is_video_ok: true,
+        project_settings: targetSettings,
+        youtube_review_hidden: false
+      }).select('id').single();
+      if (insertError) throw insertError;
+      targetId = inserted.id;
+    }
+
+    const { error: sourceUpdateError } = await supabase.from('produksi_kata_projects')
+      .update({
+        project_settings: { ...settings, moved_to_video_ok: true, video_ok_project_id: targetId },
+        updated_at: new Date().toISOString()
+      })
+      .eq('id', project.id).eq('user_id', userId);
+    if (sourceUpdateError) throw sourceUpdateError;
+    return targetId;
+  }
+
+  async function moveOneToVideoOk(project) {
+    setBusy('move-' + project.id); setError(''); setNotice('');
+    try {
+      await moveProjectToVideoOk(project);
+      setProjects(current => current.map(item => item.id === project.id
+        ? { ...item, project_settings: { ...getProjectSettings(item), moved_to_video_ok: true } }
+        : item));
+      setNotice('Kata bijak berhasil dipindahkan ke Video OK. File MP4 asli tetap sama.');
+    } catch (e) {
+      setError('Gagal memindahkan kata bijak: ' + (e.message || 'Kesalahan tidak diketahui.'));
+    } finally { setBusy(''); }
+  }
+
+  async function moveAllToVideoOk() {
+    const ready = projects.filter(project => {
+      const settings = getProjectSettings(project);
+      return !settings.moved_to_video_ok && project.status === 'completed' && project.output_bucket && project.output_path;
+    });
+    if (!ready.length || bulkMoveBusy) return;
+    setBulkMoveBusy(true); setError(''); setNotice('');
+    let moved = 0, failed = 0;
+    for (const project of ready) {
+      try {
+        await moveProjectToVideoOk(project);
+        moved++;
+        setProjects(current => current.map(item => item.id === project.id
+          ? { ...item, project_settings: { ...getProjectSettings(item), moved_to_video_ok: true } }
+          : item));
+      } catch (e) {
+        failed++;
+        setError('Sebagian kata bijak gagal dipindahkan. ' + (e.message || 'Periksa kembali lalu coba lagi.'));
+      }
+    }
+    setNotice(failed
+      ? moved + ' kata bijak dipindahkan. ' + failed + ' gagal; data dan file aslinya tetap tersimpan.'
+      : 'Selesai! ' + moved + ' kata bijak dipindahkan ke Video OK. File MP4 asli tetap sama.');
+    setBulkMoveBusy(false);
+  }
+
   async function deleteProject(project) {
     if (!window.confirm('Hapus proyek ini? File hasil render yang terkait juga akan dihapus.')) return;
     setBusy(project.id); setError('');
@@ -636,7 +745,9 @@ export default function ProduksiKata({ session, supabase }) {
   }
 
   const filteredProjects = projects.filter(project => {
-    const workflow = project.project_settings?.workflow_type || 'kata_bijak';
+    const settings = getProjectSettings(project);
+    if (settings.moved_to_video_ok) return false;
+    const workflow = settings.workflow_type || 'kata_bijak';
     if (filter === 'narasi') return workflow === 'kata_bijak';
     if (filter === 'shorts') return workflow === 'kata_bijak_short';
     return true;
@@ -727,12 +838,19 @@ export default function ProduksiKata({ session, supabase }) {
         </div>
       </div>}
       <div className="pk-panel pk-history">
-        <div className="pk-history-head"><div><div className="eyebrow">ARSIP PRODUKSI</div><h2>Riwayat Kata Bijak</h2></div><button className="history-refresh-button" onClick={loadData}>Muat ulang</button></div>
+        <div className="pk-history-head"><div><div className="eyebrow">ARSIP PRODUKSI</div><h2>Riwayat Kata Bijak</h2></div><button className="history-refresh-button" onClick={loadData} disabled={loading || bulkMoveBusy}>Muat ulang</button></div>
+        <div className="pk-history-bulk-move">
+          <button type="button" className="history-refresh-button" onClick={moveAllToVideoOk} disabled={bulkMoveBusy || loading || !projects.some(project => { const settings = getProjectSettings(project); return !settings.moved_to_video_ok && project.status === 'completed' && project.output_bucket && project.output_path; })}>
+            {bulkMoveBusy ? 'Memindahkan semua…' : 'Pindahkan Semua ke Video OK'}
+          </button>
+        </div>
+        {error && <div className="music-message error">{error}</div>}
+        {notice && <div className="music-message success">{notice}</div>}
         <div className="history-category-tabs">{[['semua','Semua'],['narasi','Narasi'],['shorts','Shorts']].map(([key,label]) => <button key={key} className={filter === key ? 'active' : ''} onClick={() => setFilter(key)}>{label}</button>)}</div>
         {loading ? <div className="music-empty">Memuat proyek…</div> : filteredProjects.length === 0 ? <div className="music-empty">Belum ada proyek pada kategori ini.</div> : <div className="pk-project-list">{filteredProjects.map(project => <article className="pk-project-row" key={project.id}>
           <div className="pk-project-icon">♫</div><div className="pk-project-copy"><strong>{project.title || project.quote_text || 'Tanpa judul'}</strong><span>{project.category || 'Tanpa playlist'} · {project.aspect_ratio || '9:16'} · {formatDate(project.created_at)}</span><small>{project.quote_text || 'Proyek Shorts / berkas lama'}</small>{project.render_error && <small className="pk-error-text">{project.render_error}</small>}</div>
           <span className={'pk-status ' + (project.status === 'completed' ? 'done' : '')}>{String(project.status || 'draft').toUpperCase()}</span>
-          <div className="pk-project-actions"><button type="button" disabled={Boolean(activeRenderId) || busy !== ''} onClick={() => editHistoryProject(project)}>Edit</button>{project.output_path && project.output_bucket && <button type="button" onClick={async () => { const { data, error: e } = await supabase.storage.from(project.output_bucket).createSignedUrl(project.output_path, 3600); if (e) setError(e.message); else window.open(data.signedUrl, '_blank', 'noopener'); }}>Tonton / Unduh</button>}<label className="pk-upload-action">Upload Thumbnail<input type="file" accept="image/png,image/jpeg,image/webp" onChange={e => { const file=e.target.files?.[0]; e.target.value=''; attachThumbnail(project,file); }} /></label><button type="button" onClick={() => setSelectedProject(project)}>Detail</button><button type="button" className="danger" disabled={busy === project.id} onClick={() => deleteProject(project)}>Hapus</button></div>
+          <div className="pk-project-actions"><button type="button" disabled={Boolean(activeRenderId) || busy !== ''} onClick={() => editHistoryProject(project)}>Edit</button>{project.output_path && project.output_bucket && <button type="button" onClick={async () => { const { data, error: e } = await supabase.storage.from(project.output_bucket).createSignedUrl(project.output_path, 3600); if (e) setError(e.message); else window.open(data.signedUrl, '_blank', 'noopener'); }}>Tonton / Unduh</button>}<label className="pk-upload-action">Upload Thumbnail<input type="file" accept="image/png,image/jpeg,image/webp" onChange={e => { const file=e.target.files?.[0]; e.target.value=''; attachThumbnail(project,file); }} /></label><button type="button" onClick={() => setSelectedProject(project)}>Detail</button>{project.status === 'completed' && project.output_bucket && project.output_path && <button type="button" disabled={busy !== '' || bulkMoveBusy} onClick={() => moveOneToVideoOk(project)}>{busy === 'move-' + project.id ? 'Memindahkan…' : 'Pindahkan'}</button>}<button type="button" className="danger" disabled={busy === project.id} onClick={() => deleteProject(project)}>Hapus</button></div>
         </article>)}</div>}
       </div>
       {selectedProject && <div className="pk-modal-backdrop" onClick={() => setSelectedProject(null)}><div className="pk-modal" onClick={e => e.stopPropagation()}><button className="pk-modal-close" onClick={() => setSelectedProject(null)}>×</button><h2>{selectedProject.title || 'Detail Proyek'}</h2><p>{selectedProject.quote_text}</p><dl><dt>Status</dt><dd>{selectedProject.status}</dd><dt>Playlist</dt><dd>{selectedProject.category || '—'}</dd><dt>Rasio</dt><dd>{selectedProject.aspect_ratio || '—'}</dd><dt>Suara</dt><dd>{selectedProject.project_settings?.narration_voice || '—'}</dd><dt>Dibuat</dt><dd>{formatDate(selectedProject.created_at)}</dd></dl></div></div>}

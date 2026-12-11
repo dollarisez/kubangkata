@@ -91,7 +91,7 @@ Deno.serve(async (req) => {
     const description = [
       quote ? quote : title,
       "",
-      "Video " + category.toLocaleLowerCase("id") + dari KUBANGKATA.",
+      "Video " + category.toLocaleLowerCase("id") + " dari KUBANGKATA.",
       "Semoga pesan ini bermanfaat. Tulis pendapatmu di kolom komentar dan bagikan kepada orang yang membutuhkan.",
       "",
       hashtags.map(tag => "#" + tag).join(" ")

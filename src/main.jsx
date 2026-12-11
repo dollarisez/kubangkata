@@ -64,6 +64,7 @@ function App() {
   const [historyError, setHistoryError] = useState('');
   const [historyRefresh, setHistoryRefresh] = useState(0);
   const [thumbnailBusy, setThumbnailBusy] = useState('');
+  const [youtubeMetadataBusy, setYoutubeMetadataBusy] = useState('');
   const [thumbnailNotice, setThumbnailNotice] = useState('');
   const [projectActionBusy, setProjectActionBusy] = useState('');
   const [bulkDownloadBusy, setBulkDownloadBusy] = useState('');
@@ -187,7 +188,7 @@ function App() {
       let historyErrorResult = null;
       for (let offset = 0; ; offset += pageSize) {
         const { data, error } = await supabase.from('video_projects')
-          .select('id, category, quote_text, project_settings, status, output_bucket, output_path, output_duration_seconds, created_at, render_error, thumbnail_path, thumbnail_usage, thumbnail_cost_usd, thumbnail_generated_at, is_video_ok')
+          .select('id, category, quote_text, project_settings, status, output_bucket, output_path, output_duration_seconds, created_at, render_error, thumbnail_path, thumbnail_usage, thumbnail_cost_usd, thumbnail_generated_at, is_video_ok, youtube_title, youtube_description, youtube_tags, youtube_metadata_status, youtube_metadata_generated_at')
           .eq('user_id', session.user.id)
           .order('created_at', { ascending: false })
           .range(offset, offset + pageSize - 1);
@@ -330,6 +331,25 @@ function App() {
       setHistoryRefresh(value => value + 1);
     } catch (error) { setThumbnailNotice('Gagal memindahkan video: ' + (error.message || 'Kesalahan tidak diketahui.')); }
     finally { setProjectActionBusy(''); }
+  };
+
+  const generateYoutubeMetadata = async (project) => {
+    if (!session?.user?.id || !supabase || youtubeMetadataBusy) return;
+    setYoutubeMetadataBusy(project.id);
+    setThumbnailNotice('Sedang membuat instrumen YouTube otomatis…');
+    try {
+      const { data, error } = await supabase.functions.invoke('generate-youtube-metadata', { body: { project_id: project.id } });
+      if (error) {
+        let detail = error.message || 'Gagal membuat instrumen YouTube.';
+        try { const response = error.context; if (response && typeof response.clone === 'function') { const payload = await response.clone().json(); if (payload?.error) detail = payload.error; } } catch {}
+        throw new Error(detail);
+      }
+      if (!data?.success) throw new Error(data?.error || 'Sistem belum mengonfirmasi pembuatan metadata.');
+      setRenderHistory(rows => rows.map(row => row.id === project.id ? { ...row, youtube_title: data.title, youtube_description: data.description, youtube_tags: data.tags, youtube_metadata_status: 'ready', youtube_metadata_generated_at: new Date().toISOString() } : row));
+      setThumbnailNotice('Instrumen YouTube berhasil dibuat dan disimpan. Judul, deskripsi, dan tag bisa diperiksa atau diedit di menu YouTube. Playlist otomatis: ' + data.playlist + '. Audiens: ' + data.audience_label + '. Pengungkapan konten sintetis perlu ditinjau sebelum upload.');
+    } catch (error) {
+      setThumbnailNotice('Gagal membuat instrumen YouTube: ' + (error.message || 'Kesalahan tidak diketahui.'));
+    } finally { setYoutubeMetadataBusy(''); }
   };
 
   const moveProjectCategory = async (project, nextCategory) => {
@@ -1183,6 +1203,8 @@ function App() {
                     <button type="button" className="button-secondary video-result-edit-button" onClick={() => editProject(item)} disabled={projectActionBusy === item.id}><Pencil size={15}/><span>{projectActionBusy === item.id ? 'Membuka editor…' : 'Edit Video'}</span></button>
                     <button type="button" className="button-secondary video-result-edit-button video-result-subtitle-button" onClick={() => editProject(item, { focusSubtitle: true })} disabled={projectActionBusy === item.id}><Captions size={15}/><span>{projectActionBusy === item.id ? 'Membuka editor…' : 'Edit Subtitle'}</span></button>
                     {activeNav === 'Hasil Video' && <button type="button" className="button-secondary video-result-edit-button" onClick={() => moveProject(item, true)} disabled={projectActionBusy === item.id || item.status !== 'completed'}><FolderInput size={15}/><span>{projectActionBusy === item.id ? 'Memindahkan…' : 'Pindah ke Video OK'}</span></button>}
+                    {activeNav === 'Video OK' && <button type="button" className="button-primary video-result-edit-button" onClick={() => generateYoutubeMetadata(item)} disabled={youtubeMetadataBusy === item.id || item.status !== 'completed'}><WandSparkles size={15}/><span>{youtubeMetadataBusy === item.id ? 'Membuat instrumen…' : item.youtube_metadata_status === 'ready' ? 'Buat Ulang Instrumen YouTube' : 'Buat Instrumen YouTube'}</span></button>}
+                    {activeNav === 'Video OK' && item.youtube_metadata_status === 'ready' && <div className="youtube-metadata-mini" style={{marginTop:8,padding:10,border:'1px solid var(--border-color, #d8dce2)',borderRadius:8,fontSize:12}}><strong>Instrumen YouTube siap</strong><div style={{marginTop:4}}>Judul: {item.youtube_title}</div><div>Playlist: {item.category}</div><div>Tag: {(item.youtube_tags || []).length} kata kunci</div><div style={{color:'var(--muted)',marginTop:4}}>Deskripsi tersimpan. Buka menu YouTube untuk memeriksa dan mengedit seluruh metadata sebelum upload.</div></div>}
                     {activeNav === 'Hasil Video' && <button type="button" className="button-secondary video-result-edit-button" onClick={() => deleteProject(item)} disabled={projectActionBusy === item.id} style={{color:'#dc2626',borderColor:'rgba(220,38,38,.35)'}}><Trash2 size={15}/><span>{projectActionBusy === item.id ? 'Menghapus…' : 'Hapus Video'}</span></button>}
                   </div>
                 </article>)}</div>}

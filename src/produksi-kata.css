@@ -136,3 +136,24 @@
   .pk-create-all-row { align-items: stretch; flex-direction: column; }
   .pk-create-all-row button { width: 100%; }
 }
+
+.pk-history-bulk-move {
+  display: flex;
+  justify-content: flex-end;
+  margin: 0 0 12px;
+}
+.pk-history-bulk-move button {
+  border: 1px solid rgba(86, 170, 137, .5);
+  background: rgba(39, 133, 94, .16);
+  color: #8fe0b8;
+  border-radius: 8px;
+  padding: 10px 14px;
+  font-size: 11px;
+  font-weight: 750;
+  cursor: pointer;
+}
+.pk-history-bulk-move button:disabled { opacity: .45; cursor: not-allowed; }
+.pk-project-actions button:disabled { opacity: .45; cursor: not-allowed; }
+@media (max-width: 620px) {
+  .pk-history-bulk-move button { width: 100%; }
+}

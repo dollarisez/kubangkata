@@ -102,7 +102,8 @@ Deno.serve(async (req) => {
       youtube_description: description,
       youtube_tags: tags,
       youtube_metadata_status: "ready",
-      youtube_metadata_generated_at: new Date().toISOString()
+      youtube_metadata_generated_at: new Date().toISOString(),
+      youtube_review_hidden: false
     }).eq("id", projectId).eq("user_id", authData.user.id);
     if (saveError) return json({ error: "Metadata dibuat tetapi gagal disimpan: " + saveError.message }, 500);
 

@@ -272,8 +272,18 @@ Deno.serve(async (req) => {
       uploaded_at: new Date().toISOString(), updated_at: new Date().toISOString(),
     }).eq("id", uploadId);
     if (finishError) throw finishError;
+
+    // Once YouTube confirms the upload and the scheduled upload record is saved,
+    // remove this item from the Video OK queue only. Keep the project and MP4 intact.
+    const { error: videoOkError } = await admin.from("video_projects")
+      .update({ is_video_ok: false })
+      .eq("id", projectId).eq("user_id", userId);
+    if (videoOkError) {
+      console.error("youtube-upload-approved: upload succeeded but Video OK flag could not be cleared:", videoOkError.message);
+    }
+
     return json({
-      success: true, youtube_url: youtubeUrl, title,
+      success: true, youtube_url: youtubeUrl, title, video_ok_removed: !videoOkError,
       scheduled_publish_at: scheduledAt.toISOString(), timezone: "Asia/Jakarta",
       category: project.category, playlist_title: targetPlaylist.title,
       playlist_error: playlistError,

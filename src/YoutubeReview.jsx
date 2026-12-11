@@ -37,7 +37,7 @@ export default function YoutubeReview({ session, supabase, connectYouTube, youtu
     const [projectResult, uploadResult, settingResult] = await Promise.all([
       supabase.from('video_projects')
         .select('id, category, quote_text, status, output_bucket, output_path, output_duration_seconds, created_at, youtube_title, youtube_description, youtube_tags, youtube_metadata_status, youtube_review_hidden')
-        .eq('user_id', session.user.id).eq('status', 'completed').eq('youtube_review_hidden', false)
+        .eq('user_id', session.user.id).eq('status', 'completed').eq('is_video_ok', true).eq('youtube_metadata_status', 'ready').eq('youtube_review_hidden', false)
         .not('output_path', 'is', null).order('created_at', { ascending: true }),
       supabase.from('youtube_uploads')
         .select('id, project_id, category, scheduled_publish_at, status, youtube_url, title, youtube_playlist_title, playlist_error')

@@ -88,6 +88,7 @@ function pickMainLine(lines: string[], fallback: string) {
     score += line.length >= 25 && line.length <= 58 ? 3 : 1;
     score += Math.min(words.filter(word => meaningfulWords.has(word)).length, 5) * 1.8;
     if (/\bjangan\b|\bbelum tentu\b|\bkalau\b|\bkarena\b|\bsetiap\b/i.test(lower)) score += 1.5;
+    if (/\b(bicara belum tentu berisi|banyak bicara|sok tahu|mulut ceramah|mulutmu|ucapan|lisan)\b/i.test(lower)) score += 4;
     if (/\bhei\b|\baduh\b|\bya ya\b|\bla la\b/i.test(lower)) score -= 4;
     if (/[!?]/.test(line)) score += 0.3;
     return { line, score, index };

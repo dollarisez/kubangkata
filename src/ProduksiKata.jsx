@@ -310,7 +310,7 @@ export default function ProduksiKata({ session, supabase }) {
     if (bulkDeleteBusy) return;
     const targets = projects.filter(project => {
       const settings = typeof project.project_settings === 'string' ? (() => { try { return JSON.parse(project.project_settings); } catch { return {}; } })() : (project.project_settings || {});
-      return settings.workflow_type === 'kata_bijak' && settings.is_draft === true &&
+      return settings.workflow_type === 'kata_bijak' &&
         Boolean(project.music_asset_id) && String(project.quote_text || '').trim();
     });
     if (!targets.length) { setNotice('Tidak ada berkas bermusik untuk dihapus.'); return; }

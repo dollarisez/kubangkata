@@ -392,8 +392,10 @@ def render_video(project, music_asset, background_asset, music_path, background_
                 f"fps={FPS},format=yuv420p[v{index}]"
             )
         else:
+            sequence_item = sorted(settings.get("background_sequence") or [], key=lambda item: int(item.get("order", 0)))[index] if mode == "sequence" else {}
+            trim_start = max(0.0, float(sequence_item.get("start_seconds") or 0.0))
             filters.append(
-                f"[{index}:v]trim=duration={clip_duration:.4f},settb=AVTB,setpts=PTS-STARTPTS,"
+                f"[{index}:v]trim=start={trim_start:.4f}:duration={clip_duration:.4f},settb=AVTB,setpts=PTS-STARTPTS,"
                 f"scale={WIDTH}:{HEIGHT}:force_original_aspect_ratio=increase,"
                 f"crop={WIDTH}:{HEIGHT},fps={FPS},format=yuv420p[v{index}]"
             )

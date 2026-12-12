@@ -67,6 +67,7 @@ function App() {
   const [youtubeMetadataBusy, setYoutubeMetadataBusy] = useState('');
   const [thumbnailNotice, setThumbnailNotice] = useState('');
   const [projectActionBusy, setProjectActionBusy] = useState('');
+  const [bulkDeleteBusy, setBulkDeleteBusy] = useState(false);
   const [bulkDownloadBusy, setBulkDownloadBusy] = useState('');
   const [youtubeConnecting, setYoutubeConnecting] = useState(false);
   const [youtubeNotice, setYoutubeNotice] = useState('');
@@ -562,6 +563,33 @@ function App() {
       setProjectActionBusy('');
       if (focusSubtitle) window.setTimeout(() => document.getElementById('subtitle-corrections')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 120);
     }
+  };
+
+  const deleteAllHasilVideo = async () => {
+    if (!session?.user?.id || !supabase || bulkDeleteBusy) return;
+    const targets = renderHistory.filter(item => !item.is_video_ok);
+    if (!targets.length) { setThumbnailNotice('Tidak ada video di Hasil Video untuk dihapus.'); return; }
+    if (!window.confirm(`Hapus semua ${targets.length} video dari Hasil Video? File MP4 dan thumbnail terkait akan ikut dihapus. Video di Video OK tidak akan disentuh.`)) return;
+    setBulkDeleteBusy(true); setThumbnailNotice('');
+    let deleted = 0, failed = 0;
+    for (const item of targets) {
+      try {
+        if (item.output_path && item.output_bucket) {
+          const { error } = await supabase.storage.from(item.output_bucket).remove([item.output_path]);
+          if (error) throw error;
+        }
+        if (item.thumbnail_path) {
+          const { error } = await supabase.storage.from('youtube-thumbnails').remove([item.thumbnail_path]);
+          if (error) throw error;
+        }
+        const { error } = await supabase.from('video_projects').delete().eq('id', item.id).eq('user_id', session.user.id).eq('is_video_ok', false);
+        if (error) throw error;
+        deleted++;
+      } catch (error) { failed++; }
+    }
+    setThumbnailNotice(failed ? `${deleted} video dihapus, ${failed} gagal. Video OK tetap aman.` : `Berhasil menghapus ${deleted} video dari Hasil Video. Video OK tetap aman.`);
+    setHistoryRefresh(value => value + 1);
+    setBulkDeleteBusy(false);
   };
 
   const deleteProject = async (project) => {
@@ -1208,6 +1236,7 @@ function App() {
                 </button>
               </div>}
               {activeNav === 'Video OK' && <button type="button" className="button-primary" onClick={generateAllYoutubeMetadata} disabled={Boolean(youtubeMetadataBusy) || !renderHistory.some(item => item.is_video_ok && item.status === 'completed' && item.youtube_metadata_status !== 'ready')}><WandSparkles size={15}/>{youtubeMetadataBusy === 'bulk' ? 'Membuat semua instrumen…' : 'Buat semua Instrumen YouTube'}</button>}
+              {activeNav === 'Hasil Video' && <button type="button" className="button-secondary" onClick={deleteAllHasilVideo} disabled={bulkDeleteBusy || historyLoading || !renderHistory.some(item => !item.is_video_ok)} style={{color:'#dc2626',borderColor:'rgba(220,38,38,.35)'}}><Trash2 size={15}/>{bulkDeleteBusy ? 'Menghapus semua…' : 'Hapus Semua'}</button>}
               <button className="history-refresh-button" onClick={() => setHistoryRefresh(value => value + 1)}>Muat ulang</button>
             </div>
             {activeNav === 'Hasil Video' && <div className="history-category-tabs" role="tablist" aria-label="Filter kategori video">

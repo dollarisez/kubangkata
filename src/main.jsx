@@ -1009,7 +1009,7 @@ function App() {
             <div className="plan-icon"><WandSparkles size={17} /></div>
             <strong>Studio Kreator</strong>
             <p>Ruang produksi kata menjadi cerita.</p>
-            <span className="plan-status"><i /> Tahap pengembangan</span>
+            <span className="plan-status"><i /> Siap digunakan</span>
           </div>
           <div className="profile-row"><div className="avatar">{session?.user?.email?.[0]?.toUpperCase() || "K"}</div><div><strong>{session?.user?.email || "Kreator"}</strong><span>{session ? "Akun terhubung" : "Workspace pribadi"}</span></div><Settings2 size={16} /></div>
         </div>

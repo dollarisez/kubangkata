@@ -308,24 +308,22 @@ export default function ProduksiKata({ session, supabase }) {
 
   async function deleteAllMusicReadyDrafts() {
     if (bulkDeleteBusy) return;
-    const candidates = projects.filter(project => {
+    const targets = projects.filter(project => {
       const settings = typeof project.project_settings === 'string' ? (() => { try { return JSON.parse(project.project_settings); } catch { return {}; } })() : (project.project_settings || {});
       return settings.workflow_type === 'kata_bijak' && settings.is_draft === true &&
         Boolean(project.music_asset_id) && String(project.quote_text || '').trim() &&
         project.status !== 'completed' && !settings.moved_to_video_ok;
     });
-    if (!candidates.length) { setNotice('Tidak ada berkas bermusik yang belum selesai untuk dihapus.'); return; }
-    const { data: activeJobs, error: activeJobError } = await supabase.from('produksi_kata_render_jobs')
-      .select('project_id').eq('user_id', userId).in('status', ['queued', 'processing']);
-    if (activeJobError) { setError('Gagal memeriksa antrean render: ' + activeJobError.message); return; }
-    const activeIds = new Set((activeJobs || []).map(job => job.project_id));
-    const targets = candidates.filter(project => !activeIds.has(project.id));
-    if (!targets.length) { setNotice('Tidak ada berkas bermusik yang aman dihapus. Proyek yang sedang diproses tetap dipertahankan.'); return; }
-    if (!window.confirm(`Hapus ${targets.length} berkas yang sudah memiliki musik latar dan belum selesai diproses? Berkas tanpa musik, video selesai, dan proyek yang sedang dirender tidak akan dihapus.`)) return;
+    if (!targets.length) { setNotice('Tidak ada berkas bermusik yang belum selesai untuk dihapus.'); return; }
+    if (!window.confirm(`Hapus semua ${targets.length} berkas yang sudah memiliki musik latar dan belum selesai diproses, termasuk yang sedang antre atau dirender?`)) return;
     setBulkDeleteBusy(true); setError(''); setNotice('');
     let deleted = 0, failed = 0;
     for (const project of targets) {
       try {
+        // Hapus pekerjaan antre/render terlebih dahulu agar tidak tertinggal sebagai job aktif.
+        const { error: jobsError } = await supabase.from('produksi_kata_render_jobs').delete()
+          .eq('project_id', project.id).eq('user_id', userId);
+        if (jobsError) throw jobsError;
         const { error: deleteError } = await supabase.from('produksi_kata_projects').delete()
           .eq('id', project.id).eq('user_id', userId);
         if (deleteError) throw deleteError;
@@ -333,7 +331,7 @@ export default function ProduksiKata({ session, supabase }) {
       } catch (e) { failed++; }
     }
     await loadData();
-    setNotice(failed ? `${deleted} berkas dihapus, ${failed} gagal. Berkas yang sedang dirender tetap aman.` : `Berhasil menghapus ${deleted} berkas bermusik yang belum diproses.`);
+    setNotice(failed ? `${deleted} berkas dihapus, ${failed} gagal.` : `Berhasil menghapus ${deleted} berkas bermusik, termasuk yang sebelumnya antre atau dirender.`);
     setBulkDeleteBusy(false);
   }
 

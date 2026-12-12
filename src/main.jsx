@@ -790,7 +790,9 @@ function App() {
   const startPreview = async () => {
     if (!canPreview) { setNotice(creationMode === 'subtitle_only' ? 'Pilih video MP4 terlebih dahulu.' : 'Lengkapi video MP4 dan musik MP3 terlebih dahulu.'); return; }
     if (creationMode === 'standard' && !audioValid) { setNotice('Pilih musik MP3 dan tunggu durasinya terbaca.'); return; }
-    if (!activeVideoReady) { setNotice(creationMode === 'subtitle_only' ? 'Tunggu durasi video terbaca.' : (videoMode === 'loop' ? 'Durasi video tunggal harus 6,5–9 detik.' : 'Total durasi video berurutan belum cukup untuk menutup musik. Tambahkan klip.')); return; }
+    if (creationMode === 'standard' && videoMode === 'loop' && !activeVideoReady) { setNotice('Durasi video tunggal harus 6,5–9 detik.'); return; }
+    if (creationMode === 'subtitle_only' && !activeVideoReady) { setNotice('Tunggu durasi video terbaca.'); return; }
+    if (creationMode === 'standard' && videoMode === 'sequence' && (!sequenceVideos.length || !sequenceVideos.every(item => Number.isFinite(item.duration) && item.duration > 0))) { setNotice('Tunggu durasi video berurutan terbaca.'); return; }
     setNotice(''); setTyped(''); setPlaying(true);
     if (videoMode === 'sequence' && creationMode === 'standard') setPreviewSequenceIndex(0);
     if (videoRef.current) { videoRef.current.currentTime = 0; videoRef.current.loop = creationMode === 'standard' && videoMode === 'loop'; videoRef.current.play().catch(() => {}); }
@@ -1209,7 +1211,7 @@ function App() {
                 <div className="preview-header"><div><span className="eyebrow">LIVE PREVIEW</span><h2>Tampilan video</h2></div><span className="ratio-badge">{creationMode === 'subtitle_only' ? 'ASLI' : '16:9'}</span></div>
                 <div className="phone-stage landscape-stage">
                   <div className="phone-frame landscape-frame">
-                    {(creationMode === 'subtitle_only' ? videoUrl : (videoMode === 'loop' ? videoUrl : sequenceVideos[previewSequenceIndex]?.url)) ? <video ref={videoRef} className="preview-video" src={videoMode === 'loop' || creationMode === 'subtitle_only' ? videoUrl : sequenceVideos[previewSequenceIndex]?.url} muted={creationMode !== 'subtitle_only'} playsInline loop={creationMode === 'standard' && videoMode === 'loop'} onEnded={() => { if (videoMode === 'sequence' && previewSequenceIndex < sequenceVideos.length - 1) setPreviewSequenceIndex(index => index + 1); }} /> : <div className="preview-placeholder"><div className="placeholder-orb"><Video size={25}/></div><strong>Preview video Anda</strong><span>Unggah video MP4 untuk melihat latar.</span></div>}
+                    {(creationMode === 'subtitle_only' ? videoUrl : (videoMode === 'loop' ? videoUrl : sequenceVideos[previewSequenceIndex]?.url)) ? <video ref={videoRef} className="preview-video" src={videoMode === 'loop' || creationMode === 'subtitle_only' ? videoUrl : sequenceVideos[previewSequenceIndex]?.url} muted={creationMode !== 'subtitle_only'} playsInline loop={creationMode === 'standard' && (videoMode === 'loop' || (videoMode === 'sequence' && sequenceVideos.length === 1))} onEnded={() => { if (videoMode === 'sequence' && previewSequenceIndex < sequenceVideos.length - 1) setPreviewSequenceIndex(index => index + 1); }} /> : <div className="preview-placeholder"><div className="placeholder-orb"><Video size={25}/></div><strong>Preview video Anda</strong><span>Unggah video MP4 untuk melihat latar.</span></div>}
                     <div className="video-vignette"/>
                     
                     <div className="phone-bottom"><span>VIDEO PREVIEW</span><span>● ● ●</span></div>

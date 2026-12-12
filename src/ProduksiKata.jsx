@@ -312,27 +312,33 @@ export default function ProduksiKata({ session, supabase }) {
       const settings = typeof project.project_settings === 'string' ? (() => { try { return JSON.parse(project.project_settings); } catch { return {}; } })() : (project.project_settings || {});
       return settings.workflow_type === 'kata_bijak' && settings.is_draft === true &&
         Boolean(project.music_asset_id) && String(project.quote_text || '').trim() &&
-        project.status !== 'completed' && !settings.moved_to_video_ok;
+        !settings.moved_to_video_ok;
     });
-    if (!targets.length) { setNotice('Tidak ada berkas bermusik yang belum selesai untuk dihapus.'); return; }
-    if (!window.confirm(`Hapus semua ${targets.length} berkas yang sudah memiliki musik latar dan belum selesai diproses, termasuk yang sedang antre atau dirender?`)) return;
+    if (!targets.length) { setNotice('Tidak ada berkas bermusik untuk dihapus.'); return; }
+    if (!window.confirm(`Hapus semua ${targets.length} berkas yang sudah memiliki musik latar dan belum dipindahkan ke Video OK? Berkas yang masih antre atau dirender akan tetap dilindungi.`)) return;
     setBulkDeleteBusy(true); setError(''); setNotice('');
-    let deleted = 0, failed = 0;
-    for (const project of targets) {
-      try {
-        // Hapus pekerjaan antre/render terlebih dahulu agar tidak tertinggal sebagai job aktif.
-        const { error: jobsError } = await supabase.from('produksi_kata_render_jobs').delete()
-          .eq('project_id', project.id).eq('user_id', userId);
-        if (jobsError) throw jobsError;
-        const { error: deleteError } = await supabase.from('produksi_kata_projects').delete()
-          .eq('id', project.id).eq('user_id', userId);
-        if (deleteError) throw deleteError;
-        deleted++;
-      } catch (e) { failed++; }
+    let deleted = 0, failed = 0, protectedCount = 0;
+    try {
+      const { data: activeJobs, error: activeJobsError } = await supabase.from('produksi_kata_render_jobs')
+        .select('project_id').eq('user_id', userId).in('status', ['queued', 'processing']);
+      if (activeJobsError) throw activeJobsError;
+      const activeIds = new Set((activeJobs || []).map(job => job.project_id));
+      for (const project of targets) {
+        if (activeIds.has(project.id)) { protectedCount++; continue; }
+        try {
+          const { error: deleteError } = await supabase.from('produksi_kata_projects').delete()
+            .eq('id', project.id).eq('user_id', userId);
+          if (deleteError) throw deleteError;
+          deleted++;
+        } catch (e) { failed++; }
+      }
+      await loadData();
+      setNotice(`${deleted} berkas dihapus; ${protectedCount} berkas yang masih antre/dirender dilindungi; ${failed} gagal.`);
+    } catch (e) {
+      setError(e.message || 'Gagal memeriksa atau menghapus berkas.');
+    } finally {
+      setBulkDeleteBusy(false);
     }
-    await loadData();
-    setNotice(failed ? `${deleted} berkas dihapus, ${failed} gagal.` : `Berhasil menghapus ${deleted} berkas bermusik, termasuk yang sebelumnya antre atau dirender.`);
-    setBulkDeleteBusy(false);
   }
 
   async function createAllMusicReadyVideos() {

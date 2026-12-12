@@ -314,7 +314,7 @@ export default function ProduksiKata({ session, supabase }) {
         Boolean(project.music_asset_id) && String(project.quote_text || '').trim();
     });
     if (!targets.length) { setNotice('Tidak ada berkas bermusik untuk dihapus.'); return; }
-    if (!window.confirm(`Hapus semua ${targets.length} berkas yang sudah memiliki musik latar? Semua status akan ikut dihapus, termasuk antre, sedang dirender, selesai, dan yang sudah dipindahkan.`)) return;
+    if (!window.confirm(`Hapus semua ${targets.length} berkas yang sudah memiliki musik latar? Semua berkas akan dihapus tanpa pengecualian status.`)) return;
     setBulkDeleteBusy(true); setError(''); setNotice('');
     let deleted = 0, failed = 0;
     try {

@@ -708,9 +708,10 @@ function App() {
   const quoteWords = useMemo(() => quote.trim().length, [quote]);
   const audioValid = audioDuration !== null && Number.isFinite(audioDuration) && audioDuration > 0;
   const videoValid = videoDuration !== null && Number.isFinite(videoDuration) && videoDuration > 0 && (creationMode === 'subtitle_only' || (videoDuration >= 6.5 && videoDuration <= 9));
-  const sequenceFadeDurations = sequenceVideos.slice(1).map((item, index) => Math.min(crossfadeSeconds, (sequenceVideos[index]?.duration || 0) / 5, (item.duration || 0) / 5));
-  const sequenceEffectiveDuration = sequenceVideos.reduce((sum, item) => sum + (item.duration || 0), 0) - sequenceFadeDurations.reduce((sum, fade) => sum + fade, 0);
-  const sequenceReady = sequenceVideos.length > 0 && sequenceVideos.every(item => Number.isFinite(item.duration) && item.duration > 0) && sequenceEffectiveDuration >= (audioDuration || Infinity);
+  const sequenceClipDurations = sequenceVideos.map(item => Math.max(0, Math.min(item.duration || 0, (item.trimEnd ?? item.duration ?? 0)) - (item.trimStart || 0)));
+  const sequenceFadeDurations = sequenceClipDurations.slice(1).map((duration, index) => Math.min(crossfadeSeconds, sequenceClipDurations[index] / 5, duration / 5));
+  const sequenceEffectiveDuration = sequenceClipDurations.reduce((sum, duration) => sum + duration, 0) - sequenceFadeDurations.reduce((sum, fade) => sum + fade, 0);
+  const sequenceReady = sequenceVideos.length > 0 && sequenceVideos.every((item, index) => Number.isFinite(item.duration) && item.duration > 0 && sequenceClipDurations[index] >= 0.1) && sequenceEffectiveDuration >= (audioDuration || Infinity);
   const activeVideoReady = creationMode === 'subtitle_only' ? Boolean(videoFile && videoValid) : (videoMode === 'loop' ? Boolean(videoFile && videoValid) : sequenceReady);
   const canPreview = creationMode === 'subtitle_only' ? Boolean(videoUrl) : (videoMode === 'loop' ? Boolean(videoUrl) : sequenceVideos.length > 0) && Boolean(audioUrl);
 
@@ -718,7 +719,7 @@ function App() {
     if (!playing || videoMode !== 'sequence' || !sequenceVideos.length) return;
     const video = videoRef.current;
     if (!video) return;
-    video.currentTime = 0;
+    video.currentTime = Math.max(0, sequenceVideos[previewSequenceIndex]?.trimStart || 0);
     video.play().catch(() => {});
   }, [previewSequenceIndex, playing, videoMode, sequenceVideos.length]);
 
@@ -752,13 +753,23 @@ function App() {
     const rejected = Array.from(files || []).length - accepted.length;
     if (rejected) setVideoError(`${rejected} file dilewati. Format video harus MP4.`);
     if (!accepted.length) return;
-    const additions = accepted.map(file => ({ id: crypto.randomUUID(), file, url: URL.createObjectURL(file), duration: null }));
+    const additions = accepted.map(file => ({ id: crypto.randomUUID(), file, url: URL.createObjectURL(file), duration: null, trimStart: 0, trimEnd: null }));
     setSequenceVideos(current => [...current, ...additions]);
     setVideoError('');
   };
 
   const updateSequenceDuration = (id, duration) => {
-    setSequenceVideos(current => current.map(item => item.id === id ? { ...item, duration } : item));
+    setSequenceVideos(current => current.map(item => item.id === id ? { ...item, duration, trimEnd: item.trimEnd == null ? duration : Math.min(item.trimEnd, duration) } : item));
+  };
+
+  const updateSequenceTrim = (id, field, value) => {
+    const number = Math.max(0, Number(value) || 0);
+    setSequenceVideos(current => current.map(item => {
+      if (item.id !== id) return item;
+      const end = item.duration || 0;
+      if (field === 'trimStart') return { ...item, trimStart: Math.min(number, Math.max(0, (item.trimEnd ?? end) - 0.1)) };
+      return { ...item, trimEnd: Math.min(end, Math.max((item.trimStart || 0) + 0.1, number)) };
+    }));
   };
 
   const removeSequenceVideo = (id) => {
@@ -869,12 +880,12 @@ function App() {
         const result = await supabase.from('media_assets').insert({
           user_id: userId, asset_type: 'background', storage_bucket: 'source-video',
           storage_path: path, original_name: item.file.name, mime_type: 'video/mp4',
-          duration_seconds: Number(item.duration.toFixed(3)), file_size_bytes: item.file.size
+          duration_seconds: Number(((videoMode === 'sequence' ? Math.max(0.1, Math.min(item.duration, item.trimEnd ?? item.duration) - (item.trimStart || 0)) : item.duration)).toFixed(3)), file_size_bytes: item.file.size
         }).select('id, asset_type, original_name').single();
         if (result.error) throw new Error(`Video MP4 ${index + 1} sudah diunggah, tetapi data media gagal disimpan: ` + result.error.message);
         const asset = result.data;
         mediaRows.push(asset);
-        backgroundAssets.push({ ...asset, duration_seconds: Number(item.duration.toFixed(3)), order: index });
+        backgroundAssets.push({ ...asset, duration_seconds: Number((videoMode === 'sequence' ? Math.max(0.1, Math.min(item.duration, item.trimEnd ?? item.duration) - (item.trimStart || 0)) : item.duration).toFixed(3)), order: index });
         if (subtitleOnly && !musicAsset) {
           // Mode subtitle-only mengambil audio dari video yang sama.
           // Gunakan satu media_assets row agar storage_path tidak didaftarkan dua kali.
@@ -892,7 +903,7 @@ function App() {
         subtitle_corrections: subtitleCorrectionsMap,
         subtitle_cues: Array.isArray(subtitleCues) ? subtitleCues.map(cue => ({ start: Number(cue.start), end: Number(cue.end), text: String(cue.text || '').trim() })).filter(cue => Number.isFinite(cue.start) && Number.isFinite(cue.end) && cue.end > cue.start && cue.text) : [],
         background_mode: subtitleOnly ? 'loop' : videoMode,
-        background_sequence: backgroundAssets.map(item => ({ asset_id: item.id, order: item.order, duration_seconds: item.duration_seconds })),
+        background_sequence: backgroundAssets.map((item, index) => ({ asset_id: item.id, order: item.order, duration_seconds: item.duration_seconds, start_seconds: Number(selectedVideos[index].trimStart || 0), end_seconds: Number(selectedVideos[index].trimEnd ?? selectedVideos[index].duration) })),
         crossfade_seconds: Number(crossfadeSeconds)
       };
 
@@ -1211,7 +1222,7 @@ function App() {
                 <div className="preview-header"><div><span className="eyebrow">LIVE PREVIEW</span><h2>Tampilan video</h2></div><span className="ratio-badge">{creationMode === 'subtitle_only' ? 'ASLI' : '16:9'}</span></div>
                 <div className="phone-stage landscape-stage">
                   <div className="phone-frame landscape-frame">
-                    {(creationMode === 'subtitle_only' ? videoUrl : (videoMode === 'loop' ? videoUrl : sequenceVideos[previewSequenceIndex]?.url)) ? <video ref={videoRef} className="preview-video" src={videoMode === 'loop' || creationMode === 'subtitle_only' ? videoUrl : sequenceVideos[previewSequenceIndex]?.url} muted={creationMode !== 'subtitle_only'} playsInline loop={creationMode === 'standard' && (videoMode === 'loop' || (videoMode === 'sequence' && sequenceVideos.length === 1))} onEnded={() => { if (videoMode === 'sequence' && previewSequenceIndex < sequenceVideos.length - 1) setPreviewSequenceIndex(index => index + 1); }} /> : <div className="preview-placeholder"><div className="placeholder-orb"><Video size={25}/></div><strong>Preview video Anda</strong><span>Unggah video MP4 untuk melihat latar.</span></div>}
+                    {(creationMode === 'subtitle_only' ? videoUrl : (videoMode === 'loop' ? videoUrl : sequenceVideos[previewSequenceIndex]?.url)) ? <video ref={videoRef} className="preview-video" src={videoMode === 'loop' || creationMode === 'subtitle_only' ? videoUrl : sequenceVideos[previewSequenceIndex]?.url} muted={creationMode !== 'subtitle_only'} playsInline loop={creationMode === 'standard' && (videoMode === 'loop' || (videoMode === 'sequence' && sequenceVideos.length === 1))} onLoadedMetadata={e => { if (videoMode === 'sequence') e.currentTarget.currentTime = Math.max(0, sequenceVideos[previewSequenceIndex]?.trimStart || 0); }} onTimeUpdate={e => { const item = sequenceVideos[previewSequenceIndex]; if (videoMode === 'sequence' && item && e.currentTarget.currentTime >= (item.trimEnd ?? item.duration ?? Infinity) - 0.04) { if (previewSequenceIndex < sequenceVideos.length - 1) setPreviewSequenceIndex(index => index + 1); else { e.currentTarget.pause(); setPlaying(false); } } }} onEnded={() => { if (videoMode === 'sequence' && previewSequenceIndex < sequenceVideos.length - 1) setPreviewSequenceIndex(index => index + 1); }} /> : <div className="preview-placeholder"><div className="placeholder-orb"><Video size={25}/></div><strong>Preview video Anda</strong><span>Unggah video MP4 untuk melihat latar.</span></div>}
                     <div className="video-vignette"/>
                     
                     <div className="phone-bottom"><span>VIDEO PREVIEW</span><span>● ● ●</span></div>

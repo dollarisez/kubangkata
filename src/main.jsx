@@ -1146,6 +1146,11 @@ function App() {
                             <button type="button" className="icon-button" title="Turunkan video" aria-label={`Turunkan ${item.file.name}`} onClick={() => moveSequenceVideo(index,1)} disabled={index===sequenceVideos.length-1} style={{opacity:index===sequenceVideos.length-1?0.35:1,cursor:index===sequenceVideos.length-1?'not-allowed':'pointer'}}><ArrowDown size={15}/></button>
                           </div>
                           <button type="button" className="icon-button" title="Hapus video" onClick={() => removeSequenceVideo(item.id)}><Trash2 size={15}/></button>
+                          <div style={{display:'flex',gap:10,flexWrap:'wrap',width:'100%',paddingLeft:34,alignItems:'center'}}>
+                            <label style={{fontSize:11,color:'var(--muted)'}}>Mulai (detik) <input type="number" min="0" max={Math.max(0,(item.duration || 0)-0.1)} step="0.1" value={item.trimStart || 0} disabled={!item.duration} onChange={e => updateSequenceTrim(item.id,'trimStart',e.target.value)} style={{width:82,marginLeft:5}}/></label>
+                            <label style={{fontSize:11,color:'var(--muted)'}}>Akhir (detik) <input type="number" min={(item.trimStart || 0)+0.1} max={item.duration || undefined} step="0.1" value={item.trimEnd ?? item.duration ?? ''} disabled={!item.duration} onChange={e => updateSequenceTrim(item.id,'trimEnd',e.target.value)} style={{width:82,marginLeft:5}}/></label>
+                            <span style={{fontSize:11,color:'var(--muted)'}}>Dipakai: {item.duration ? formatTime(Math.max(0,(item.trimEnd ?? item.duration)-(item.trimStart || 0))) : '—'}</span>
+                          </div>
                         </div>)}
                       </div>}
                       <div style={{display:'flex',alignItems:'center',gap:10,marginTop:14,flexWrap:'wrap'}}><label className="field-label" style={{margin:0}}>TRANSISI</label><select value={crossfadeSeconds} onChange={e => setCrossfadeSeconds(Number(e.target.value))} style={{maxWidth:150}}><option value="0.3">Crossfade 0,3 detik</option><option value="0.5">Crossfade 0,5 detik</option><option value="1">Crossfade 1 detik</option></select></div>

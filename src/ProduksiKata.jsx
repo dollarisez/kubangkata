@@ -111,6 +111,7 @@ export default function ProduksiKata({ session, supabase }) {
   const [selectedMusicProjects, setSelectedMusicProjects] = useState([]);
   const [bulkMusicId, setBulkMusicId] = useState('');
   const [bulkMoveBusy, setBulkMoveBusy] = useState(false);
+  const [bulkDeleteBusy, setBulkDeleteBusy] = useState(false);
 
   const loadData = useCallback(async () => {
     if (!userId || !supabase) { setProjects([]); setAssets({ background: [], music: [], thumbnail: [], video: [] }); setLoading(false); return; }
@@ -728,6 +729,28 @@ export default function ProduksiKata({ session, supabase }) {
     setBulkMoveBusy(false);
   }
 
+  async function deleteAllHistoryProjects() {
+    const targets = projects.filter(project => !getProjectSettings(project).moved_to_video_ok);
+    if (!targets.length || bulkDeleteBusy) return;
+    if (!window.confirm(`Hapus semua ${targets.length} riwayat kata bijak? File hasil render terkait juga akan dihapus. Proyek yang sudah dipindahkan ke Video OK tetap aman.`)) return;
+    setBulkDeleteBusy(true); setError(''); setNotice('');
+    let deleted = 0, failed = 0;
+    for (const project of targets) {
+      try {
+        if (project.output_bucket && project.output_path) {
+          const { error: storageError } = await supabase.storage.from(project.output_bucket).remove([project.output_path]);
+          if (storageError) throw storageError;
+        }
+        const { error: deleteError } = await supabase.from('produksi_kata_projects').delete().eq('id', project.id).eq('user_id', userId);
+        if (deleteError) throw deleteError;
+        deleted++;
+      } catch (e) { failed++; }
+    }
+    await loadData();
+    setNotice(failed ? `${deleted} riwayat dihapus, ${failed} gagal. Proyek di Video OK tetap aman.` : `Berhasil menghapus ${deleted} riwayat kata bijak. Proyek di Video OK tetap aman.`);
+    setBulkDeleteBusy(false);
+  }
+
   async function deleteProject(project) {
     if (!window.confirm('Hapus proyek ini? File hasil render yang terkait juga akan dihapus.')) return;
     setBusy(project.id); setError('');
@@ -838,7 +861,7 @@ export default function ProduksiKata({ session, supabase }) {
         </div>
       </div>}
       <div className="pk-panel pk-history">
-        <div className="pk-history-head"><div><div className="eyebrow">ARSIP PRODUKSI</div><h2>Riwayat Kata Bijak</h2></div><button className="history-refresh-button" onClick={loadData} disabled={loading || bulkMoveBusy}>Muat ulang</button></div>
+        <div className="pk-history-head"><div><div className="eyebrow">ARSIP PRODUKSI</div><h2>Riwayat Kata Bijak</h2></div><div className="pk-project-actions"><button type="button" className="history-refresh-button danger" onClick={deleteAllHistoryProjects} disabled={loading || bulkMoveBusy || bulkDeleteBusy || !projects.some(project => !getProjectSettings(project).moved_to_video_ok)}>{bulkDeleteBusy ? 'Menghapus semua…' : 'Hapus Semua'}</button><button className="history-refresh-button" onClick={loadData} disabled={loading || bulkMoveBusy || bulkDeleteBusy}>Muat ulang</button></div></div>
         <div className="pk-history-bulk-move">
           <button type="button" className="history-refresh-button" onClick={moveAllToVideoOk} disabled={bulkMoveBusy || loading || !projects.some(project => { const settings = getProjectSettings(project); return !settings.moved_to_video_ok && project.status === 'completed' && project.output_bucket && project.output_path; })}>
             {bulkMoveBusy ? 'Memindahkan semua…' : 'Pindahkan Semua ke Video OK'}

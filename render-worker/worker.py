@@ -347,7 +347,12 @@ def render_video(project, music_asset, background_asset, music_path, background_
         mode = settings.get("background_mode") or "loop"
         if mode == "sequence":
             paths = list(background_paths or [background_path])
-            clip_durations = list(background_durations or [probe_duration(path) for path in paths])
+            source_clip_durations = list(background_durations or [probe_duration(path) for path in paths])
+            sequence_items = sorted(settings.get('background_sequence') or [], key=lambda item: int(item.get('order', 0)))
+            clip_speeds = [max(0.25, min(4.0, float(item.get('speed') or 1.0))) for item in sequence_items] if sequence_items else [1.0] * len(paths)
+            if len(clip_speeds) != len(paths):
+                clip_speeds = [1.0] * len(paths)
+            clip_durations = [source_duration / speed for source_duration, speed in zip(source_clip_durations, clip_speeds)]
             if not paths or len(paths) != len(clip_durations):
                 raise RuntimeError("Daftar video latar berurutan tidak lengkap.")
             requested_fade = max(0.0, min(1.0, float(settings.get("crossfade_seconds") or 0.5)))
@@ -392,10 +397,12 @@ def render_video(project, music_asset, background_asset, music_path, background_
                 f"fps={FPS},format=yuv420p[v{index}]"
             )
         else:
-            sequence_item = sorted(settings.get("background_sequence") or [], key=lambda item: int(item.get("order", 0)))[index] if mode == "sequence" else {}
+            sequence_item = sequence_items[index] if mode == "sequence" else {}
             trim_start = max(0.0, float(sequence_item.get("start_seconds") or 0.0))
+            playback_speed = max(0.25, min(4.0, float(sequence_item.get("speed") or 1.0))) if mode == "sequence" else 1.0
+            source_duration = clip_duration * playback_speed
             filters.append(
-                f"[{index}:v]trim=start={trim_start:.4f}:duration={clip_duration:.4f},settb=AVTB,setpts=PTS-STARTPTS,"
+                f"[{index}:v]trim=start={trim_start:.4f}:duration={source_duration:.4f},settb=AVTB,setpts=(PTS-STARTPTS)/{playback_speed:.4f},"
                 f"scale={WIDTH}:{HEIGHT}:force_original_aspect_ratio=increase,"
                 f"crop={WIDTH}:{HEIGHT},fps={FPS},format=yuv420p[v{index}]"
             )

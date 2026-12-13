@@ -10,6 +10,7 @@ import { supabase } from './lib/supabase';
 import AuthDialog from './AuthDialog.jsx';
 import YoutubeReview from './YoutubeReview.jsx';
 import ProduksiKata from './ProduksiKata.jsx';
+import SusunLatar from './SusunLatar.jsx';
 import kubangkataLogo from '../render-worker/assets/kubangkata-logo.png';
 
 const CATEGORIES = ['Kehidupan', 'Renungan', 'Motivasi'];
@@ -984,6 +985,7 @@ function App() {
     { label: 'Dashboard', icon: LayoutDashboard },
     { label: 'Buat Video', icon: Clapperboard },
     { label: 'Produksi Kata', icon: AudioLines },
+    { label: 'Susun Latar', icon: Film }, 
     { label: 'Hasil Video', icon: Film },
     { label: 'Video OK', icon: CheckCircle2 },
     { label: 'YouTube', icon: Youtube },
@@ -1004,6 +1006,7 @@ function App() {
                 'Dashboard': 'dashboard-overview',
                 'Buat Video': 'quote-editor',
                 'Produksi Kata': 'produksi-kata',
+                'Susun Latar': 'susun-latar',
                 'Hasil Video': 'render-output',
                 'Video OK': 'render-output',
                 'YouTube': 'youtube-connect'
@@ -1041,6 +1044,7 @@ function App() {
 
           {activeNav === 'YouTube' && <YoutubeReview session={session} supabase={supabase} connectYouTube={connectYouTube} youtubeConnecting={youtubeConnecting} />}
           {activeNav === 'Produksi Kata' && <ProduksiKata session={session} supabase={supabase} />}
+          {activeNav === 'Susun Latar' && <div id="susun-latar"><SusunLatar /></div>}
 
           {activeNav === 'Dashboard' && <section className="dashboard-overview" id="dashboard-overview">
             {!session ? <div className="panel dashboard-login"><div className="dashboard-card-icon"><LayoutDashboard size={20}/></div><h2>Dashboard kreator</h2><p>Masuk ke akun untuk melihat statistik video, token AI, dan estimasi biaya thumbnail Anda.</p><button className="button-primary" onClick={() => { setAuthNotice(''); setAuthOpen(true); }}>Masuk / Daftar</button></div>

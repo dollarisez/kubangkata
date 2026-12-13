@@ -59,6 +59,7 @@ export default function SusunLatar() {
   const addClips = files => {
     const accepted = Array.from(files || []).filter(file => file.type.startsWith('video/'));
     if (!accepted.length) { setNotice('Pilih file video yang valid.'); return; }
+    setAutoSynced(false);
     const added = accepted.map(file => {
       const url = URL.createObjectURL(file);
       clipUrls.current.push(url);
@@ -75,15 +76,16 @@ export default function SusunLatar() {
     [next[index], next[target]] = [next[target], next[index]];
     return next;
   });
-  const removeClip = id => setClips(current => {
+  const removeClip = id => { setAutoSynced(false); return setClips(current => {
     const item = current.find(clip => clip.id === id);
     if (item) { URL.revokeObjectURL(item.url); clipUrls.current = clipUrls.current.filter(url => url !== item.url); }
     return current.filter(clip => clip.id !== id);
-  });
+  }); };
 
   const chooseMusic = file => {
     if (!file) return;
     if (musicUrl) URL.revokeObjectURL(musicUrl);
+    setAutoSynced(false);
     setMusic(file);
     setMusicUrl(URL.createObjectURL(file));
     setMusicDuration(0);
@@ -111,14 +113,14 @@ export default function SusunLatar() {
 
   const transitionTimes = syncMode === 'beat'
     ? beats.filter((_, index) => index > 0 && index % beatEvery === 0)
-    : Array.from({ length: Math.max(0, Math.ceil(musicDuration / 12) - 1) }, (_, index) => (index + 1) * 12).filter(time => time < musicDuration);
+    : Array.from({ length: Math.max(0, Math.ceil(musicDuration / 8) - 1) }, (_, index) => (index + 1) * 8).filter(time => time < musicDuration);
 
   const autoArrange = () => {
     if (!clips.length) { setNotice('Tambahkan video latar terlebih dahulu.'); return; }
     if (!music || !musicDuration || !beats.length) { setNotice('Pilih musik lalu jalankan deteksi ketukan terlebih dahulu.'); return; }
     setAutoSynced(true);
     const count = transitionTimes.length;
-    setNotice(`Penyusunan otomatis siap: ${clips.length} video akan diputar berurutan, dengan ${count} titik pergantian ${syncMode === 'beat' ? 'mengikuti ketukan musik' : 'dengan jeda natural sekitar 12 detik'}. Video akan diulang bila jumlah klip belum mencukupi durasi lagu.`);
+    setNotice(`Penyusunan otomatis siap: ${clips.length} video akan diputar berurutan, dengan ${count} titik pergantian ${syncMode === 'beat' ? 'mengikuti ketukan musik' : 'dengan interval sekitar 8 detik'}. Video akan diulang bila jumlah klip belum mencukupi durasi lagu.`);
   };
   const renderPreview = async () => {
     if (!clips.length || !musicUrl) { setNotice('Tambahkan video dan musik terlebih dahulu.'); return; }

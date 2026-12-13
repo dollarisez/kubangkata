@@ -907,7 +907,7 @@ function App() {
         subtitle_corrections: subtitleCorrectionsMap,
         subtitle_cues: Array.isArray(subtitleCues) ? subtitleCues.map(cue => ({ start: Number(cue.start), end: Number(cue.end), text: String(cue.text || '').trim() })).filter(cue => Number.isFinite(cue.start) && Number.isFinite(cue.end) && cue.end > cue.start && cue.text) : [],
         background_mode: subtitleOnly ? 'loop' : videoMode,
-        background_sequence: backgroundAssets.map((item, index) => ({ asset_id: item.id, order: item.order, duration_seconds: item.duration_seconds, source_duration_seconds: item.duration_seconds, start_seconds: Number(selectedVideos[index].trimStart || 0), end_seconds: Number(selectedVideos[index].trimEnd ?? selectedVideos[index].duration), speed: Number(selectedVideos[index].speed) || 1 })),
+        background_sequence: backgroundAssets.map((item, index) => ({ asset_id: item.id, order: item.order, duration_seconds: item.duration_seconds, source_duration_seconds: Number(selectedVideos[index].duration), start_seconds: Number(selectedVideos[index].trimStart || 0), end_seconds: Number(selectedVideos[index].trimEnd ?? selectedVideos[index].duration), speed: Number(selectedVideos[index].speed) || 1 })),
         crossfade_seconds: Number(crossfadeSeconds)
       };
 

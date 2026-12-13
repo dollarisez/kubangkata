@@ -39,6 +39,8 @@ export default function SusunLatar() {
   const [musicDuration, setMusicDuration] = useState(0);
   const [beats, setBeats] = useState([]);
   const [beatEvery, setBeatEvery] = useState(4);
+  const [syncMode, setSyncMode] = useState('beat');
+  const [autoSynced, setAutoSynced] = useState(false);
   const [detecting, setDetecting] = useState(false);
   const [notice, setNotice] = useState('Tambahkan video latar dan musik untuk mulai menyusun.');
   const [exporting, setExporting] = useState(false);
@@ -107,7 +109,17 @@ export default function SusunLatar() {
     } finally { setDetecting(false); }
   };
 
-  const transitionTimes = beats.filter((_, index) => index > 0 && index % beatEvery === 0);
+  const transitionTimes = syncMode === 'beat'
+    ? beats.filter((_, index) => index > 0 && index % beatEvery === 0)
+    : Array.from({ length: Math.max(0, Math.ceil(musicDuration / 12) - 1) }, (_, index) => (index + 1) * 12).filter(time => time < musicDuration);
+
+  const autoArrange = () => {
+    if (!clips.length) { setNotice('Tambahkan video latar terlebih dahulu.'); return; }
+    if (!music || !musicDuration || !beats.length) { setNotice('Pilih musik lalu jalankan deteksi ketukan terlebih dahulu.'); return; }
+    setAutoSynced(true);
+    const count = transitionTimes.length;
+    setNotice(`Penyusunan otomatis siap: ${clips.length} video akan diputar berurutan, dengan ${count} titik pergantian ${syncMode === 'beat' ? 'mengikuti ketukan musik' : 'dengan jeda natural sekitar 12 detik'}. Video akan diulang bila jumlah klip belum mencukupi durasi lagu.`);
+  };
   const renderPreview = async () => {
     if (!clips.length || !musicUrl) { setNotice('Tambahkan video dan musik terlebih dahulu.'); return; }
     const audio = previewAudio.current;
@@ -245,6 +257,16 @@ export default function SusunLatar() {
         <button style={button} onClick={() => audioInput.current?.click()}><Upload size={15}/> Pilih musik</button>
         {music && <div style={{ marginTop: 12, fontSize: 13 }}><strong>{music.name}</strong><div style={{ color: 'var(--muted)' }}>{musicDuration ? formatTime(musicDuration) : 'Durasi akan dibaca saat analisis'}</div></div>}
         <button style={{ ...button, marginTop: 12 }} onClick={analyzeMusic} disabled={!music || detecting}><Wand2 size={15}/>{detecting ? 'Menganalisis…' : 'Deteksi ketukan otomatis'}</button>
+        <div style={{ marginTop: 14 }}>
+          <label style={{ fontSize: 12, fontWeight: 700 }}>Pola penyusunan otomatis
+            <select value={syncMode} onChange={e => { setSyncMode(e.target.value); setAutoSynced(false); }} style={{ ...field, padding: 9, marginTop: 6, borderRadius: 8 }}>
+              <option value="beat">Ikuti ketukan musik</option>
+              <option value="natural">Natural — pergantian lebih tenang</option>
+            </select>
+          </label>
+          <button style={{ ...button, marginTop: 10, width: '100%', justifyContent: 'center', background: 'var(--accent, #0ea5e9)', color: '#fff' }} onClick={autoArrange} disabled={!clips.length || !beats.length || !musicDuration}><Wand2 size={15}/>Susun otomatis</button>
+          {autoSynced && <div style={{ marginTop: 8, fontSize: 12, color: '#16a34a', fontWeight: 700 }}>Susunan otomatis aktif untuk preview dan ekspor.</div>}
+        </div>
         <div style={{ marginTop: 16 }}>
           <label style={{ fontSize: 12, fontWeight: 700 }}>Ganti video setiap
             <select value={beatEvery} onChange={e => setBeatEvery(Number(e.target.value))} style={{ ...field, padding: 9, marginTop: 6, borderRadius: 8 }}>
@@ -259,7 +281,7 @@ export default function SusunLatar() {
       </div>
     </div>
     <div style={card}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}><h3 style={{ margin: 0 }}>Preview & hasil</h3><div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}><button style={button} onClick={renderPreview}><Play size={14}/>{previewing ? 'Hentikan preview' : 'Putar preview'}</button><button style={{ ...button, background: 'var(--accent, #0ea5e9)', color: '#fff' }} onClick={exportVideo} disabled={exporting || !beats.length}><Download size={14}/>{exporting ? 'Mengekspor…' : 'Ekspor video'}</button></div></div>
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}><h3 style={{ margin: 0 }}>Preview & hasil</h3><div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}><button style={button} onClick={renderPreview}><Play size={14}/>{previewing ? 'Hentikan preview' : 'Putar preview'}</button><button style={{ ...button, background: 'var(--accent, #0ea5e9)', color: '#fff' }} onClick={exportVideo} disabled={exporting || !beats.length || !autoSynced}><Download size={14}/>{exporting ? 'Mengekspor…' : 'Ekspor video'}</button></div></div>
       <div style={{ marginTop: 12, background: '#080b12', borderRadius: 12, overflow: 'hidden', aspectRatio: '16 / 9', display: 'grid', placeItems: 'center' }}>
         {clips.length ? <video ref={previewVideo} muted playsInline style={{ width: '100%', height: '100%', objectFit: 'contain' }}/> : <div style={{ color: '#fff', textAlign: 'center' }}><Film size={28}/><p>Preview video latar</p></div>}
       </div>

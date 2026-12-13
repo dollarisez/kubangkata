@@ -1241,7 +1241,7 @@ function App() {
                     <div className="phone-bottom"><span>VIDEO PREVIEW</span><span>● ● ●</span></div>
                   </div>
                 </div>
-                <div className="preview-controls"><button className={playing ? 'control-playing' : ''} onClick={playing ? stopPreview : startPreview}><Play size={15} fill="currentColor"/>{playing ? 'Sedang preview' : 'Putar preview'}</button><span><span className="live-dot"/> {playing ? 'LIVE' : 'SIAP'}</span></div>
+                <div className="preview-controls"><div style={{display:'flex',gap:8,alignItems:'center'}}><button className={playing ? 'control-playing' : ''} onClick={playing ? stopPreview : startPreview}><Play size={15} fill="currentColor"/>{playing ? 'Sedang preview' : 'Putar preview'}</button><button type="button" onClick={stopPreview} disabled={!playing} title="Stop preview" aria-label="Stop preview" style={{display:'inline-flex',alignItems:'center',gap:6,opacity:playing?1:0.45,cursor:playing?'pointer':'not-allowed'}}><Square size={14} fill="currentColor"/>Stop</button></div><span><span className="live-dot"/> {playing ? 'LIVE' : 'SIAP'}</span></div>
                 <div className="preview-audio">{creationMode === 'subtitle_only' ? <><Captions size={15}/><div><strong>Audio dari video MP4</strong><span>Audio asli dipertahankan</span></div></> : audioUrl ? <><Music2 size={15}/><div><strong>{audioFile?.name}</strong><span>{audioDuration ? formatTime(audioDuration) : 'Membaca durasi'}</span></div></> : <><Music2 size={15}/><div><strong>Belum ada musik</strong><span>Unggah MP3 untuk preview penuh</span></div></>}</div>
               </div>
 

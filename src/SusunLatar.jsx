@@ -50,11 +50,9 @@ export default function SusunLatar() {
   const audioInput = useRef(null);
   const clipUrls = useRef([]);
 
-  useEffect(() => () => {
-    clipUrls.current.forEach(URL.revokeObjectURL);
-    if (musicUrl) URL.revokeObjectURL(musicUrl);
-    if (exportUrl) URL.revokeObjectURL(exportUrl);
-  }, [musicUrl, exportUrl]);
+  useEffect(() => () => { clipUrls.current.forEach(URL.revokeObjectURL); }, []);
+  useEffect(() => () => { if (musicUrl) URL.revokeObjectURL(musicUrl); }, [musicUrl]);
+  useEffect(() => () => { if (exportUrl) URL.revokeObjectURL(exportUrl); }, [exportUrl]);
 
   const addClips = files => {
     const accepted = Array.from(files || []).filter(file => file.type.startsWith('video/'));
@@ -141,7 +139,7 @@ export default function SusunLatar() {
   };
 
   const exportVideo = async () => {
-    if (!clips.length || !music || !musicDuration) { setNotice('Video, musik, dan durasi musik harus siap.'); return; }
+    if (!clips.length || clips.some(item => !item.duration || item.end <= item.start) || !music || !musicDuration) { setNotice('Pastikan semua durasi video terbaca, titik potong valid, dan musik sudah dianalisis.'); return; }
     if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) { setNotice('Browser ini belum mendukung ekspor video langsung.'); return; }
     setExporting(true); setNotice('Menyiapkan render video…');
     let context;
@@ -187,7 +185,7 @@ export default function SusunLatar() {
         if (!audio.paused && !audio.ended) requestAnimationFrame(drawFrame);
       };
       await context.resume();
-      await new Promise(resolve => { audio.onloadedmetadata = resolve; audio.onerror = () => resolve(); });
+      if (audio.readyState < 1) await new Promise(resolve => { audio.onloadedmetadata = resolve; audio.onerror = resolve; audio.load(); });
       recorder.start(250);
       await audio.play();
       drawFrame();

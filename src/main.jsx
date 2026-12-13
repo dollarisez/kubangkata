@@ -544,7 +544,7 @@ function App() {
         seq = sequence.map((entry, index) => {
           const asset = byId.get(entry.asset_id);
           const file = mediaFiles[index + 1];
-          return { id: crypto.randomUUID(), file, url: URL.createObjectURL(file), duration: Number(entry.duration_seconds || asset?.duration_seconds) || null };
+          return { id: crypto.randomUUID(), file, url: URL.createObjectURL(file), duration: Number(entry.source_duration_seconds || asset?.duration_seconds) || null, trimStart: Number(entry.start_seconds) || 0, trimEnd: Number(entry.end_seconds) || Number(entry.source_duration_seconds || asset?.duration_seconds) || null, speed: Number(entry.speed) || 1 };
         });
       }
 
@@ -709,7 +709,7 @@ function App() {
   const quoteWords = useMemo(() => quote.trim().length, [quote]);
   const audioValid = audioDuration !== null && Number.isFinite(audioDuration) && audioDuration > 0;
   const videoValid = videoDuration !== null && Number.isFinite(videoDuration) && videoDuration > 0 && (creationMode === 'subtitle_only' || (videoDuration >= 6.5 && videoDuration <= 9));
-  const sequenceClipDurations = sequenceVideos.map(item => Math.max(0, Math.min(item.duration || 0, (item.trimEnd ?? item.duration ?? 0)) - (item.trimStart || 0)));
+  const sequenceClipDurations = sequenceVideos.map(item => Math.max(0, Math.min(item.duration || 0, (item.trimEnd ?? item.duration ?? 0)) - (item.trimStart || 0)) / Math.max(0.25, Number(item.speed) || 1));
   const sequenceFadeDurations = sequenceClipDurations.slice(1).map((duration, index) => Math.min(crossfadeSeconds, sequenceClipDurations[index] / 5, duration / 5));
   const sequenceEffectiveDuration = sequenceClipDurations.reduce((sum, duration) => sum + duration, 0) - sequenceFadeDurations.reduce((sum, fade) => sum + fade, 0);
   const sequenceReady = sequenceVideos.length > 0 && sequenceVideos.every((item, index) => Number.isFinite(item.duration) && item.duration > 0 && sequenceClipDurations[index] >= 0.1) && sequenceEffectiveDuration >= (audioDuration || Infinity);
@@ -721,6 +721,7 @@ function App() {
     const video = videoRef.current;
     if (!video) return;
     video.currentTime = Math.max(0, sequenceVideos[previewSequenceIndex]?.trimStart || 0);
+    video.playbackRate = Math.max(0.25, Number(sequenceVideos[previewSequenceIndex]?.speed) || 1);
     video.play().catch(() => {});
   }, [previewSequenceIndex, playing, videoMode, sequenceVideos.length]);
 
@@ -754,7 +755,7 @@ function App() {
     const rejected = Array.from(files || []).length - accepted.length;
     if (rejected) setVideoError(`${rejected} file dilewati. Format video harus MP4.`);
     if (!accepted.length) return;
-    const additions = accepted.map(file => ({ id: crypto.randomUUID(), file, url: URL.createObjectURL(file), duration: null, trimStart: 0, trimEnd: null }));
+    const additions = accepted.map(file => ({ id: crypto.randomUUID(), file, url: URL.createObjectURL(file), duration: null, trimStart: 0, trimEnd: null, speed: 1 }));
     setSequenceVideos(current => [...current, ...additions]);
     setVideoError('');
   };
@@ -762,6 +763,8 @@ function App() {
   const updateSequenceDuration = (id, duration) => {
     setSequenceVideos(current => current.map(item => item.id === id ? { ...item, duration, trimEnd: item.trimEnd == null ? duration : Math.min(item.trimEnd, duration) } : item));
   };
+
+  const updateSequenceSpeed = (id, speed) => setSequenceVideos(current => current.map(item => item.id === id ? { ...item, speed: Number(speed) || 1 } : item));
 
   const updateSequenceTrim = (id, field, value) => {
     const number = Math.max(0, Number(value) || 0);
@@ -904,7 +907,7 @@ function App() {
         subtitle_corrections: subtitleCorrectionsMap,
         subtitle_cues: Array.isArray(subtitleCues) ? subtitleCues.map(cue => ({ start: Number(cue.start), end: Number(cue.end), text: String(cue.text || '').trim() })).filter(cue => Number.isFinite(cue.start) && Number.isFinite(cue.end) && cue.end > cue.start && cue.text) : [],
         background_mode: subtitleOnly ? 'loop' : videoMode,
-        background_sequence: backgroundAssets.map((item, index) => ({ asset_id: item.id, order: item.order, duration_seconds: item.duration_seconds, start_seconds: Number(selectedVideos[index].trimStart || 0), end_seconds: Number(selectedVideos[index].trimEnd ?? selectedVideos[index].duration) })),
+        background_sequence: backgroundAssets.map((item, index) => ({ asset_id: item.id, order: item.order, duration_seconds: item.duration_seconds, source_duration_seconds: item.duration_seconds, start_seconds: Number(selectedVideos[index].trimStart || 0), end_seconds: Number(selectedVideos[index].trimEnd ?? selectedVideos[index].duration), speed: Number(selectedVideos[index].speed) || 1 })),
         crossfade_seconds: Number(crossfadeSeconds)
       };
 
@@ -1153,7 +1156,8 @@ function App() {
                           <div style={{display:'flex',gap:10,flexWrap:'wrap',width:'100%',paddingLeft:34,alignItems:'center'}}>
                             <label style={{fontSize:11,color:'var(--muted)'}}>Mulai (detik) <input type="number" min="0" max={Math.max(0,(item.duration || 0)-0.1)} step="0.1" value={item.trimStart || 0} disabled={!item.duration} onChange={e => updateSequenceTrim(item.id,'trimStart',e.target.value)} style={{width:82,marginLeft:5}}/></label>
                             <label style={{fontSize:11,color:'var(--muted)'}}>Akhir (detik) <input type="number" min={(item.trimStart || 0)+0.1} max={item.duration || undefined} step="0.1" value={item.trimEnd ?? item.duration ?? ''} disabled={!item.duration} onChange={e => updateSequenceTrim(item.id,'trimEnd',e.target.value)} style={{width:82,marginLeft:5}}/></label>
-                            <span style={{fontSize:11,color:'var(--muted)'}}>Dipakai: {item.duration ? formatTime(Math.max(0,(item.trimEnd ?? item.duration)-(item.trimStart || 0))) : '—'}</span>
+                            <label style={{fontSize:11,color:'var(--muted)'}}>Kecepatan <select value={item.speed || 1} onChange={e => updateSequenceSpeed(item.id,e.target.value)} style={{width:100,marginLeft:5}}><option value="0.5">0,5× Perlambat</option><option value="0.75">0,75×</option><option value="1">1× Normal</option><option value="1.25">1,25×</option><option value="1.5">1,5×</option><option value="2">2× Percepat</option></select></label>
+                             <span style={{fontSize:11,color:'var(--muted)'}}>Dipakai: {item.duration ? formatTime(Math.max(0,(item.trimEnd ?? item.duration)-(item.trimStart || 0))/Math.max(0.25,Number(item.speed)||1)) : '—'}</span>
                           </div>
                         </div>)}
                       </div>}
@@ -1231,7 +1235,7 @@ function App() {
                 <div className="preview-header"><div><span className="eyebrow">LIVE PREVIEW</span><h2>Tampilan video</h2></div><span className="ratio-badge">{creationMode === 'subtitle_only' ? 'ASLI' : '16:9'}</span></div>
                 <div className="phone-stage landscape-stage">
                   <div className="phone-frame landscape-frame">
-                    {(creationMode === 'subtitle_only' ? videoUrl : (videoMode === 'loop' ? videoUrl : sequenceVideos[previewSequenceIndex]?.url)) ? <video ref={videoRef} className="preview-video" src={videoMode === 'loop' || creationMode === 'subtitle_only' ? videoUrl : sequenceVideos[previewSequenceIndex]?.url} muted={creationMode !== 'subtitle_only'} playsInline loop={creationMode === 'standard' && (videoMode === 'loop' || (videoMode === 'sequence' && sequenceVideos.length === 1))} onLoadedMetadata={e => { if (videoMode === 'sequence') e.currentTarget.currentTime = Math.max(0, sequenceVideos[previewSequenceIndex]?.trimStart || 0); }} onTimeUpdate={e => { const item = sequenceVideos[previewSequenceIndex]; if (videoMode === 'sequence' && item && e.currentTarget.currentTime >= (item.trimEnd ?? item.duration ?? Infinity) - 0.04) { if (previewSequenceIndex < sequenceVideos.length - 1) setPreviewSequenceIndex(index => index + 1); else { e.currentTarget.pause(); setPlaying(false); } } }} onEnded={() => { if (videoMode === 'sequence' && previewSequenceIndex < sequenceVideos.length - 1) setPreviewSequenceIndex(index => index + 1); }} /> : <div className="preview-placeholder"><div className="placeholder-orb"><Video size={25}/></div><strong>Preview video Anda</strong><span>Unggah video MP4 untuk melihat latar.</span></div>}
+                    {(creationMode === 'subtitle_only' ? videoUrl : (videoMode === 'loop' ? videoUrl : sequenceVideos[previewSequenceIndex]?.url)) ? <video ref={videoRef} className="preview-video" src={videoMode === 'loop' || creationMode === 'subtitle_only' ? videoUrl : sequenceVideos[previewSequenceIndex]?.url} muted={creationMode !== 'subtitle_only'} playsInline loop={creationMode === 'standard' && (videoMode === 'loop' || (videoMode === 'sequence' && sequenceVideos.length === 1))} onLoadedMetadata={e => { if (videoMode === 'sequence') { e.currentTarget.currentTime = Math.max(0, sequenceVideos[previewSequenceIndex]?.trimStart || 0); e.currentTarget.playbackRate = Math.max(0.25, Number(sequenceVideos[previewSequenceIndex]?.speed) || 1); } }} onTimeUpdate={e => { const item = sequenceVideos[previewSequenceIndex]; if (videoMode === 'sequence' && item && e.currentTarget.currentTime >= (item.trimEnd ?? item.duration ?? Infinity) - 0.04) { if (previewSequenceIndex < sequenceVideos.length - 1) setPreviewSequenceIndex(index => index + 1); else { e.currentTarget.pause(); setPlaying(false); } } }} onEnded={() => { if (videoMode === 'sequence' && previewSequenceIndex < sequenceVideos.length - 1) setPreviewSequenceIndex(index => index + 1); }} /> : <div className="preview-placeholder"><div className="placeholder-orb"><Video size={25}/></div><strong>Preview video Anda</strong><span>Unggah video MP4 untuk melihat latar.</span></div>}
                     <div className="video-vignette"/>
                     
                     <div className="phone-bottom"><span>VIDEO PREVIEW</span><span>● ● ●</span></div>

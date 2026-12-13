@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
   AudioLines, ArrowDown, ArrowUp, Captions, Clapperboard, Download, FileAudio, FileVideo, Film, FolderOpen,
-  Gauge, LayoutDashboard, Music2, Play, Plus, Settings2, Sparkles, Upload,
+  Gauge, LayoutDashboard, Music2, Play, Plus, Settings2, Sparkles, Square, Upload,
   Video, Youtube, WandSparkles, X, CheckCircle2, AlertCircle, Type, Clock3, FolderInput, Pencil, Trash2
 } from 'lucide-react';
 import './styles.css';

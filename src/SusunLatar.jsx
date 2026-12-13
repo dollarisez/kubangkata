@@ -242,6 +242,10 @@ export default function SusunLatar() {
       <div><div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 800, fontSize: 18 }}><Film size={20}/> Susun Latar</div><p style={{ margin: '6px 0 0', color: 'var(--muted)' }}>Potong, perlambat, susun video, dan sinkronkan pergantian klip secara otomatis mengikuti ketukan musik.</p></div>
       <span style={{ fontSize: 11, padding: '6px 9px', borderRadius: 20, background: 'var(--panel-soft, #f1f5f9)' }}>EDITOR LATAR 16:9</span>
     </div>
+    <div style={{ ...card, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', border: '2px solid var(--accent, #0ea5e9)' }}>
+      <div><strong style={{ display: 'block', fontSize: 15 }}>Susun video latar secara otomatis</strong><span style={{ color: 'var(--muted)', fontSize: 12 }}>Upload musik dan beberapa video, lalu sistem yang menentukan urutannya.</span></div>
+      <button style={{ ...button, background: 'var(--accent, #0ea5e9)', color: '#fff', border: 'none', padding: '12px 18px', fontSize: 14 }} onClick={autoArrange}><Wand2 size={17}/> Susun otomatis</button>
+    </div>
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(260px,1fr))', gap: 16 }}>
       <div style={card}>
         <h3 style={{ marginTop: 0 }}><Upload size={16} style={{ verticalAlign: 'middle' }}/> Video latar</h3>
@@ -282,7 +286,7 @@ export default function SusunLatar() {
               <option value="natural">Natural — pergantian lebih tenang</option>
             </select>
           </label>
-          <button style={{ ...button, marginTop: 10, width: '100%', justifyContent: 'center', background: 'var(--accent, #0ea5e9)', color: '#fff' }} onClick={autoArrange} disabled={!clips.length || !beats.length || !musicDuration}><Wand2 size={15}/>Susun otomatis</button>
+          <div style={{ marginTop: 10, fontSize: 12, color: 'var(--muted)' }}>Gunakan tombol <strong>Susun otomatis</strong> di bagian atas setelah musik dianalisis dan video ditambahkan.</div>
           {autoSynced && <div style={{ marginTop: 8, fontSize: 12, color: '#16a34a', fontWeight: 700 }}>Susunan otomatis aktif untuk preview dan ekspor.</div>}
         </div>
         <div style={{ marginTop: 16 }}>

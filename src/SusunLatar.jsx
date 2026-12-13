@@ -41,6 +41,7 @@ export default function SusunLatar() {
   const [beatEvery, setBeatEvery] = useState(4);
   const [syncMode, setSyncMode] = useState('beat');
   const [autoSynced, setAutoSynced] = useState(false);
+  const [arrangedClips, setArrangedClips] = useState([]);
   const [detecting, setDetecting] = useState(false);
   const [notice, setNotice] = useState('Tambahkan video latar dan musik untuk mulai menyusun.');
   const [exporting, setExporting] = useState(false);
@@ -60,6 +61,7 @@ export default function SusunLatar() {
     const accepted = Array.from(files || []).filter(file => file.type.startsWith('video/'));
     if (!accepted.length) { setNotice('Pilih file video yang valid.'); return; }
     setAutoSynced(false);
+    setArrangedClips([]);
     const added = accepted.map(file => {
       const url = URL.createObjectURL(file);
       clipUrls.current.push(url);
@@ -69,14 +71,14 @@ export default function SusunLatar() {
     setNotice(accepted.length + ' video ditambahkan. Menyiapkan durasi klip…');
   };
 
-  const updateClip = (id, patch) => setClips(current => current.map(item => item.id === id ? { ...item, ...patch } : item));
-  const moveClip = (index, direction) => setClips(current => {
+  const updateClip = (id, patch) => { setAutoSynced(false); setArrangedClips([]); setClips(current => current.map(item => item.id === id ? { ...item, ...patch } : item)); };
+  const moveClip = (index, direction) => { setAutoSynced(false); setArrangedClips([]); return setClips(current => {
     const next = [...current], target = index + direction;
     if (target < 0 || target >= next.length) return current;
     [next[index], next[target]] = [next[target], next[index]];
     return next;
-  });
-  const removeClip = id => { setAutoSynced(false); return setClips(current => {
+  }); };
+  const removeClip = id => { setAutoSynced(false); setArrangedClips([]); return setClips(current => {
     const item = current.find(clip => clip.id === id);
     if (item) { URL.revokeObjectURL(item.url); clipUrls.current = clipUrls.current.filter(url => url !== item.url); }
     return current.filter(clip => clip.id !== id);
@@ -86,6 +88,7 @@ export default function SusunLatar() {
     if (!file) return;
     if (musicUrl) URL.revokeObjectURL(musicUrl);
     setAutoSynced(false);
+    setArrangedClips([]);
     setMusic(file);
     setMusicUrl(URL.createObjectURL(file));
     setMusicDuration(0);
@@ -118,9 +121,21 @@ export default function SusunLatar() {
   const autoArrange = () => {
     if (!clips.length) { setNotice('Tambahkan video latar terlebih dahulu.'); return; }
     if (!music || !musicDuration || !beats.length) { setNotice('Pilih musik lalu jalankan deteksi ketukan terlebih dahulu.'); return; }
+    const slots = Math.max(1, transitionTimes.length + 1);
+    const shuffled = [];
+    let pool = [];
+    for (let i = 0; i < slots; i++) {
+      if (!pool.length) {
+        pool = [...clips];
+        for (let j = pool.length - 1; j > 0; j--) { const k = Math.floor(Math.random() * (j + 1)); [pool[j], pool[k]] = [pool[k], pool[j]]; }
+        if (pool.length > 1 && shuffled.length && pool[0].id === shuffled[shuffled.length - 1].id) [pool[0], pool[1]] = [pool[1], pool[0]];
+      }
+      shuffled.push(pool.shift());
+    }
+    setArrangedClips(shuffled);
     setAutoSynced(true);
     const count = transitionTimes.length;
-    setNotice(`Penyusunan otomatis siap: ${clips.length} video akan diputar berurutan, dengan ${count} titik pergantian ${syncMode === 'beat' ? 'mengikuti ketukan musik' : 'dengan interval sekitar 8 detik'}. Video akan diulang bila jumlah klip belum mencukupi durasi lagu.`);
+    setNotice(`Selesai menyusun otomatis: sistem memilih urutan ${shuffled.length} segmen dari ${clips.length} video, ${count} titik pergantian ${syncMode === 'beat' ? 'mengikuti ketukan musik' : 'dengan interval natural sekitar 8 detik'}. Urutan dipilih otomatis dan video diacak ulang jika perlu pengulangan.`);
   };
   const renderPreview = async () => {
     if (!clips.length || !musicUrl) { setNotice('Tambahkan video dan musik terlebih dahulu.'); return; }
@@ -137,15 +152,15 @@ export default function SusunLatar() {
     const tick = () => {
       if (!previewAudio.current || previewAudio.current.paused) { setPreviewing(false); return; }
       const t = audio.currentTime;
-      let index = transitionTimes.filter(point => point <= t).length % clips.length;
+      let index = Math.min(arrangedClips.length - 1, transitionTimes.filter(point => point <= t).length);
       if (index !== lastIndex) {
         lastIndex = index;
-        const clip = clips[index];
+        const clip = arrangedClips[index];
         video.src = clip.url;
         video.playbackRate = clip.speed;
         video.onloadedmetadata = () => { video.currentTime = clip.start; video.play().catch(() => {}); };
       }
-      const clip = clips[index];
+      const clip = arrangedClips[index];
       if (video.duration && video.currentTime >= (clip.end || clip.duration || video.duration) - 0.05) video.currentTime = clip.start;
       if (!audio.paused) requestAnimationFrame(tick);
     };
@@ -178,11 +193,11 @@ export default function SusunLatar() {
       const chunks = [];
       recorder.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
       const stopped = new Promise(resolve => { recorder.onstop = resolve; });
-      let lastIndex = -1, clip = clips[0], lastSource = '';
+      let lastIndex = -1, clip = arrangedClips[0], lastSource = '';
       const drawFrame = () => {
         const time = audio.currentTime;
-        const index = transitionTimes.filter(point => point <= time).length % clips.length;
-        clip = clips[index];
+        const index = Math.min(arrangedClips.length - 1, transitionTimes.filter(point => point <= time).length);
+        clip = arrangedClips[index];
         if (index !== lastIndex) {
           lastIndex = index; lastSource = clip.url;
           video.pause(); video.src = lastSource; video.playbackRate = clip.speed;
@@ -232,6 +247,7 @@ export default function SusunLatar() {
         <h3 style={{ marginTop: 0 }}><Upload size={16} style={{ verticalAlign: 'middle' }}/> Video latar</h3>
         <input ref={fileInput} type="file" accept="video/*" multiple hidden onChange={e => { addClips(e.target.files); e.target.value = ''; }}/>
         <button style={button} onClick={() => fileInput.current?.click()}><PlusIcon/> Tambah video</button>
+        {autoSynced && arrangedClips.length > 0 && <div style={{ marginTop: 12, padding: 10, borderRadius: 8, background: 'var(--soft, #f1f5f9)' }}><strong style={{ fontSize: 12 }}>Urutan pilihan sistem</strong><ol style={{ margin: '6px 0 0', paddingLeft: 20, fontSize: 12 }}>{arrangedClips.map((clip, i) => <li key={`${clip.id}-${i}`}>{clip.file.name}</li>)}</ol></div>}
         <div style={{ display: 'grid', gap: 10, marginTop: 14 }}>
           {clips.map((clip, index) => <div key={clip.id} style={{ border: '1px solid var(--border, #e2e8f0)', borderRadius: 10, padding: 10 }}>
             <div style={{ display: 'flex', gap: 9, alignItems: 'center' }}>

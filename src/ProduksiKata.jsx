@@ -534,7 +534,8 @@ export default function ProduksiKata({ session, supabase }) {
         return {
         id: projectId, source_project_id: projectId, user_id: userId, source_user_id: userId, title: row.title, quote_text: row.quote,
         category: classifyCategory((row.title || '') + ' ' + row.quote), aspect_ratio: '9:16', status: 'draft',
-        project_settings: { editor_version: 1, canvas_ratio: '9:16', workflow_type: 'kata_bijak', is_draft: true, narration_voice: draftVoice, narration_style: draftNarrationStyle, karaoke_mode: 'word' },
+        background_asset_id: null, music_asset_id: null,
+        project_settings: { editor_version: 1, canvas_ratio: '9:16', workflow_type: 'kata_bijak', is_draft: true, narration_voice: 'none', narration_style: draftNarrationStyle, karaoke_mode: 'word', typing_effect_enabled: false },
         source_record: { migrated: false, imported_from_csv: importFileName, source_line: row.line }
       }; });
       const insertedProjects = [];

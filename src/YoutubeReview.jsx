@@ -36,7 +36,7 @@ export default function YoutubeReview({ session, supabase, connectYouTube, youtu
     setLoading(true); setError('');
     const [projectResult, uploadResult, settingResult] = await Promise.all([
       supabase.from('video_projects')
-        .select('id, category, quote_text, status, output_bucket, output_path, output_duration_seconds, created_at, youtube_title, youtube_description, youtube_tags, youtube_metadata_status, youtube_review_hidden')
+        .select('id, category, quote_text, status, output_bucket, output_path, output_duration_seconds, created_at, youtube_title, youtube_description, youtube_tags, youtube_metadata_status, youtube_review_hidden, project_settings')
         .eq('user_id', session.user.id).eq('status', 'completed').eq('is_video_ok', true).eq('youtube_metadata_status', 'ready').eq('youtube_review_hidden', false)
         .not('output_path', 'is', null).order('created_at', { ascending: true }),
       supabase.from('youtube_uploads')
@@ -91,11 +91,11 @@ export default function YoutubeReview({ session, supabase, connectYouTube, youtu
     const settings = project?.project_settings && typeof project.project_settings === 'object' ? project.project_settings : {};
     return String(settings.related_video_url || '').trim();
   };
-  const descriptionWithRelatedVideo = (project, description) => {
-    const url = relatedVideoUrl(project);
-    const clean = String(description || '').trim();
-    if (!url || clean.includes(url)) return clean;
-    return (clean ? clean + '\\n\\n' : '') + 'Video terkait:\\n' + url;
+  const openRelatedVideoSettings = (project) => {
+    const upload = uploads.find(item => item.project_id === project.id && item.youtube_url);
+    const match = String(upload?.youtube_url || '').match(/(?:youtu\\.be\\/|youtube\\.com\\/(?:shorts\\/|watch\\?v=))([A-Za-z0-9_-]{11})/);
+    if (!match) { setNotice('Link video YouTube untuk Short ini belum tersedia.'); return; }
+    window.open('https://studio.youtube.com/video/' + match[1] + '/edit', '_blank', 'noopener,noreferrer');
   };
   const updateField = (id, field, value) => setProjects(rows => rows.map(row => row.id === id ? { ...row, [field]: value } : row));
   const save = async (project) => {
@@ -124,7 +124,7 @@ export default function YoutubeReview({ session, supabase, connectYouTube, youtu
   const approveAndUpload = async (project) => {
     if (!session?.user?.id) return;
     const title = (project.youtube_title || '').trim();
-    const description = descriptionWithRelatedVideo(project, project.youtube_description);
+    const description = String(project.youtube_description || '').trim();
     const tags = (Array.isArray(project.youtube_tags) ? project.youtube_tags : []).map(t => String(t).trim()).filter(Boolean);
     if (!title || title.length > 100 || !description || !tags.length) {
       setNotice('Lengkapi judul, deskripsi, dan minimal satu tag sebelum menyetujui upload.');
@@ -276,6 +276,7 @@ export default function YoutubeReview({ session, supabase, connectYouTube, youtu
               <label>Deskripsi<textarea rows={4} value={project.youtube_description || ''} onChange={e => updateField(project.id, 'youtube_description', e.target.value)} /></label>
               <label>Tag (pisahkan dengan koma)<input value={(project.youtube_tags || []).join(', ')} onChange={e => updateField(project.id, 'youtube_tags', e.target.value.split(',').map(t => t.trim()).filter(Boolean))} /></label>
               <div className="youtube-review-slot"><CalendarClock size={15}/>{existing ? <>{existing.status === 'scheduled' ? 'Sudah dijadwalkan' : 'Status: ' + existing.status} · {formatDate(slot.date)} pukul {slot.time} WIB</> : slot ? <>Rencana tayang: {formatDate(slot.date)} pukul {slot.time} WIB</> : 'Slot belum tersedia'}</div>
+              {existing?.youtube_url && relatedVideoUrl(project) && <div className="youtube-review-slot" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', flexWrap: 'wrap' }}><span>Video terkait yang disiapkan: <a href={relatedVideoUrl(project)} target="_blank" rel="noreferrer">{relatedVideoUrl(project)}</a></span><button type="button" className="button-secondary" onClick={() => openRelatedVideoSettings(project)}>Buka Pengaturan Video Terkait</button></div>}
               <div className="youtube-review-slot"><Youtube size={15}/>Playlist tujuan: <strong>{existing?.youtube_playlist_title || project.category}</strong></div>
               {existing?.playlist_error && <div className="inline-notice youtube-notice">Video sudah terunggah, tetapi belum masuk playlist: {existing.playlist_error}</div>}
               <div className="youtube-review-actions">

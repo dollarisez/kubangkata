@@ -189,7 +189,7 @@ export default function YoutubeReview({ session, supabase, connectYouTube, youtu
     for (const project of selected) {
       try {
         const title = (project.youtube_title || '').trim();
-        const description = descriptionWithRelatedVideo(project, project.youtube_description);
+        const description = String(project.youtube_description || '').trim();
         const tags = (project.youtube_tags || []).map(tag => String(tag).trim()).filter(Boolean);
         const { error: metadataError } = await supabase.from('video_projects').update({
           youtube_title: title, youtube_description: description, youtube_tags: tags, youtube_metadata_status: 'ready'

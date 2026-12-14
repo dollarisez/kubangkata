@@ -111,6 +111,7 @@ export default function ProduksiKata({ session, supabase }) {
   const [selectedMusicProjects, setSelectedMusicProjects] = useState([]);
   const [bulkMusicId, setBulkMusicId] = useState('');
   const [bulkPlaylist, setBulkPlaylist] = useState(PLAYLISTS[0]);
+  const [bulkRelatedVideoUrl, setBulkRelatedVideoUrl] = useState('');
   const [bulkMoveBusy, setBulkMoveBusy] = useState(false);
   const [bulkDeleteBusy, setBulkDeleteBusy] = useState(false);
 
@@ -445,6 +446,46 @@ export default function ProduksiKata({ session, supabase }) {
       setSelectedMusicProjects([]);
       setNotice(ids.length + ' kata bijak dipindahkan ke playlist ' + bulkPlaylist + '.');
     } catch (e) { setError('Gagal mengubah playlist: ' + e.message); }
+    finally { setDraftBusy(''); }
+  }
+
+  async function applyRelatedVideoToSelected() {
+    const ids = selectedMusicProjects.filter(id => playlistRows.some(project => project.id === id));
+    if (!ids.length) { setNotice('Pilih minimal satu kata bijak terlebih dahulu.'); return; }
+    const url = bulkRelatedVideoUrl.trim();
+    if (url) {
+      try {
+        const parsed = new URL(url);
+        const host = parsed.hostname.toLowerCase().replace(/^www\\./, '');
+        if (!['youtube.com', 'm.youtube.com', 'youtu.be', 'youtube-nocookie.com'].includes(host) || !(parsed.protocol === 'https:' || parsed.protocol === 'http:')) {
+          throw new Error();
+        }
+      } catch {
+        setError('Masukkan link video YouTube yang valid (youtube.com atau youtu.be).');
+        return;
+      }
+    } else {
+      setError('Masukkan link Video Terkait terlebih dahulu.');
+      return;
+    }
+    setDraftBusy('bulk-related-video'); setError(''); setNotice('');
+    try {
+      for (const id of ids) {
+        const project = projects.find(item => item.id === id);
+        const current = typeof project?.project_settings === 'string'
+          ? (() => { try { return JSON.parse(project.project_settings); } catch { return {}; } })()
+          : (project?.project_settings || {});
+        const { error: updateError } = await supabase.from('produksi_kata_projects')
+          .update({ project_settings: { ...current, related_video_url: url }, updated_at: new Date().toISOString() })
+          .eq('id', id).eq('user_id', userId);
+        if (updateError) throw updateError;
+      }
+      setProjects(current => current.map(project => ids.includes(project.id)
+        ? { ...project, project_settings: { ...(typeof project.project_settings === 'string' ? (() => { try { return JSON.parse(project.project_settings); } catch { return {}; } })() : (project.project_settings || {})), related_video_url: url } }
+        : project));
+      setSelectedMusicProjects([]);
+      setNotice('Link Video Terkait berhasil disimpan untuk ' + ids.length + ' berkas.');
+    } catch (e) { setError('Gagal menyimpan Video Terkait: ' + e.message); }
     finally { setDraftBusy(''); }
   }
 
@@ -910,6 +951,7 @@ export default function ProduksiKata({ session, supabase }) {
         <div className="pk-music-check-summary"><span><i className="pk-dot missing"/>Belum ada musik: <strong>{playlistRows.filter(p => !p.music_asset_id).length}</strong></span><span><i className="pk-dot has-music"/>Sudah ada musik: <strong>{playlistRows.filter(p => Boolean(p.music_asset_id)).length}</strong></span><span><i className="pk-dot processed"/>Video selesai: <strong>{playlistRows.filter(p => p.status === 'completed').length}</strong></span></div>
         <div className="pk-music-bulk"><label className="studio-label">Musik latar untuk {selectedMusicProjects.length} pilihan<select value={bulkMusicId} onChange={e => setBulkMusicId(e.target.value)}><option value="">Pilih musik latar…</option>{projectAssets.music.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label><button type="button" onClick={applyMusicToSelected} disabled={!selectedMusicProjects.length || !bulkMusicId || draftBusy !== ''}>{draftBusy === 'bulk-music' ? 'Memasang…' : 'Pasang ke pilihan'}</button><button type="button" className="pk-clear-selection" onClick={() => setSelectedMusicProjects([])} disabled={!selectedMusicProjects.length}>Batal pilih</button></div>
           <div className="pk-music-bulk pk-playlist-bulk"><label className="studio-label">Playlist untuk {selectedMusicProjects.length} pilihan<select value={bulkPlaylist} onChange={e => setBulkPlaylist(e.target.value)}>{PLAYLISTS.map(name => <option key={name} value={name}>{name}</option>)}</select></label><button type="button" onClick={applyPlaylistToSelected} disabled={!selectedMusicProjects.length || draftBusy !== ''}>{draftBusy === 'bulk-playlist' ? 'Memindahkan…' : 'Pindahkan ke playlist'}</button></div>
+          <div className="pk-music-bulk pk-related-video-bulk"><label className="studio-label">Video Terkait untuk {selectedMusicProjects.length} pilihan<input type="url" value={bulkRelatedVideoUrl} onChange={e => setBulkRelatedVideoUrl(e.target.value)} placeholder="Tempel link YouTube di sini…" /></label><button type="button" onClick={applyRelatedVideoToSelected} disabled={!selectedMusicProjects.length || !bulkRelatedVideoUrl.trim() || draftBusy !== ''}>{draftBusy === 'bulk-related-video' ? 'Menyimpan…' : 'Terapkan ke pilihan'}</button></div>
           <div className="pk-create-all-row"><div><strong>Buat semua berkas yang sudah ada musik latar</strong><small>{readyToCreateCount} berkas siap diproses dari seluruh playlist. Render berjalan satu per satu.</small></div><div className="pk-project-actions"><button type="button" className="danger" onClick={deleteAllMusicReadyDrafts} disabled={bulkDeleteBusy}>{bulkDeleteBusy ? 'Menghapus…' : 'Hapus Semua'}</button><button type="button" onClick={() => setSelectedMusicProjects(current => playlistRows.length && playlistRows.every(project => current.includes(project.id)) ? current.filter(id => !playlistRows.some(project => project.id === id)) : [...new Set([...current, ...playlistRows.map(project => project.id)])])} disabled={!playlistRows.length || draftBusy !== ''}>{playlistRows.length && playlistRows.every(project => selectedMusicProjects.includes(project.id)) ? 'Batal Pilih Semua' : 'Pilih Semua'}</button><button type="button" onClick={createAllMusicReadyVideos} disabled={!readyToCreateCount || draftBusy !== '' || Boolean(activeRenderId) || batchRenderIds.length > 0}>{draftBusy === 'bulk-render' ? 'Menyiapkan…' : batchRenderIds.length ? 'Sedang memproses…' : '▶ BUAT SEMUA'}</button></div></div>
         <label className="pk-search-field"><span className="sr-only">Cari materi</span><span aria-hidden="true">⌕</span><input type="search" value={draftSearch} onChange={e => setDraftSearch(e.target.value)} placeholder="Cari judul atau isi kata bijak..." aria-label="Cari di daftar materi" /></label>
           {playlistRows.length === 0 ? <div className="music-empty">Belum ada materi di playlist ini. Isi formulir di atas untuk menambahkan materi.</div> : visibleDraftRows.length === 0 ? <div className="music-empty">Materi yang cocok dengan “{draftSearch}” tidak ditemukan.</div> : <div className="pk-project-list">{visibleDraftRows.map((project,index) => <article className="pk-project-row" key={project.id}>

@@ -93,7 +93,7 @@ export default function YoutubeReview({ session, supabase, connectYouTube, youtu
   };
   const openRelatedVideoSettings = (project) => {
     const upload = uploads.find(item => item.project_id === project.id && item.youtube_url);
-    const match = String(upload?.youtube_url || '').match(/(?:youtu\\.be\\/|youtube\\.com\\/(?:shorts\\/|watch\\?v=))([A-Za-z0-9_-]{11})/);
+    const match = String(upload?.youtube_url || '').match(/(?:youtu\.be\/|youtube\.com\/(?:shorts\/|watch\?v=))([A-Za-z0-9_-]{11})/);
     if (!match) { setNotice('Link video YouTube untuk Short ini belum tersedia.'); return; }
     window.open('https://studio.youtube.com/video/' + match[1] + '/edit', '_blank', 'noopener,noreferrer');
   };

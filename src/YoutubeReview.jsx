@@ -36,8 +36,8 @@ export default function YoutubeReview({ session, supabase, connectYouTube, youtu
     setLoading(true); setError('');
     const [projectResult, uploadResult, settingResult] = await Promise.all([
       supabase.from('video_projects')
-        .select('id, category, quote_text, status, output_bucket, output_path, output_duration_seconds, created_at, youtube_title, youtube_description, youtube_tags, youtube_metadata_status, youtube_review_hidden, project_settings')
-        .eq('user_id', session.user.id).eq('status', 'completed').eq('is_video_ok', true).eq('youtube_metadata_status', 'ready').eq('youtube_review_hidden', false)
+        .select('id, category, quote_text, status, output_bucket, output_path, output_duration_seconds, created_at, youtube_title, youtube_description, youtube_tags, youtube_metadata_status, youtube_review_hidden, project_settings, is_video_ok')
+        .eq('user_id', session.user.id).eq('status', 'completed').eq('youtube_metadata_status', 'ready').eq('youtube_review_hidden', false)
         .not('output_path', 'is', null).order('created_at', { ascending: true }),
       supabase.from('youtube_uploads')
         .select('id, project_id, category, scheduled_publish_at, status, youtube_url, title, youtube_playlist_title, playlist_error')
@@ -50,7 +50,9 @@ export default function YoutubeReview({ session, supabase, connectYouTube, youtu
       setError('Gagal memuat data YouTube: ' + (projectResult.error || uploadResult.error || settingResult.error).message);
       setLoading(false); return;
     }
-    const projectsWithPreview = await Promise.all((projectResult.data || []).map(async project => {
+    const uploadedProjectIds = new Set((uploadResult.data || []).filter(upload => Boolean(upload.youtube_url)).map(upload => upload.project_id));
+    const eligibleProjects = (projectResult.data || []).filter(project => project.is_video_ok === true || uploadedProjectIds.has(project.id));
+    const projectsWithPreview = await Promise.all(eligibleProjects.map(async project => {
       if (!project.output_bucket || !project.output_path) return { ...project, previewUrl: '' };
       const { data: signed, error: signedError } = await supabase.storage.from(project.output_bucket).createSignedUrl(project.output_path, 60 * 60);
       return { ...project, previewUrl: signedError ? '' : signed?.signedUrl || '' };

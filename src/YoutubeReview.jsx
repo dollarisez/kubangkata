@@ -36,7 +36,7 @@ export default function YoutubeReview({ session, supabase, connectYouTube, youtu
     setLoading(true); setError('');
     const [projectResult, uploadResult, settingResult] = await Promise.all([
       supabase.from('video_projects')
-        .select('id, category, quote_text, status, output_bucket, output_path, output_duration_seconds, created_at, youtube_title, youtube_description, youtube_tags, youtube_metadata_status, youtube_review_hidden, project_settings')
+        .select('id, category, quote_text, status, output_bucket, output_path, output_duration_seconds, created_at, youtube_title, youtube_description, youtube_tags, youtube_metadata_status, youtube_review_hidden')
         .eq('user_id', session.user.id).eq('status', 'completed').eq('is_video_ok', true).eq('youtube_metadata_status', 'ready').eq('youtube_review_hidden', false)
         .not('output_path', 'is', null).order('created_at', { ascending: true }),
       supabase.from('youtube_uploads')
@@ -101,7 +101,7 @@ export default function YoutubeReview({ session, supabase, connectYouTube, youtu
   const save = async (project) => {
     if (!session?.user?.id) return;
     const title = (project.youtube_title || '').trim();
-    const description = descriptionWithRelatedVideo(project, project.youtube_description);
+    const description = String(project.youtube_description || '').trim();
     const tags = (Array.isArray(project.youtube_tags) ? project.youtube_tags : []).map(t => String(t).trim()).filter(Boolean);
     if (!title || title.length > 100) { setNotice('Judul wajib diisi dan maksimal 100 karakter.'); return; }
     if (!description) { setNotice('Deskripsi wajib diisi.'); return; }
@@ -274,7 +274,6 @@ export default function YoutubeReview({ session, supabase, connectYouTube, youtu
               {project.previewUrl ? <video className="youtube-review-video" src={project.previewUrl} controls playsInline preload="metadata"/> : <div className="render-hint">Pratinjau MP4 belum tersedia.</div>}
               <label>Judul YouTube<input maxLength={100} value={project.youtube_title || ''} onChange={e => updateField(project.id, 'youtube_title', e.target.value)} /></label>
               <label>Deskripsi<textarea rows={4} value={project.youtube_description || ''} onChange={e => updateField(project.id, 'youtube_description', e.target.value)} /></label>
-              {relatedVideoUrl(project) && <label>Video terkait<input value={relatedVideoUrl(project)} readOnly /><small>Link ini otomatis ditambahkan ke bagian bawah deskripsi YouTube saat disimpan atau diunggah.</small></label>}
               <label>Tag (pisahkan dengan koma)<input value={(project.youtube_tags || []).join(', ')} onChange={e => updateField(project.id, 'youtube_tags', e.target.value.split(',').map(t => t.trim()).filter(Boolean))} /></label>
               <div className="youtube-review-slot"><CalendarClock size={15}/>{existing ? <>{existing.status === 'scheduled' ? 'Sudah dijadwalkan' : 'Status: ' + existing.status} · {formatDate(slot.date)} pukul {slot.time} WIB</> : slot ? <>Rencana tayang: {formatDate(slot.date)} pukul {slot.time} WIB</> : 'Slot belum tersedia'}</div>
               <div className="youtube-review-slot"><Youtube size={15}/>Playlist tujuan: <strong>{existing?.youtube_playlist_title || project.category}</strong></div>

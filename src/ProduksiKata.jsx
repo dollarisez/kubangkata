@@ -537,10 +537,23 @@ export default function ProduksiKata({ session, supabase }) {
         project_settings: { editor_version: 1, canvas_ratio: '9:16', workflow_type: 'kata_bijak', is_draft: true, narration_voice: draftVoice, narration_style: draftNarrationStyle, karaoke_mode: 'word' },
         source_record: { migrated: false, imported_from_csv: importFileName, source_line: row.line }
       }; });
-      const { data, error: insertError } = await supabase.from('produksi_kata_projects').insert(values).select('*');
-      if (insertError) throw insertError;
-      setProjects(current => [...(data || []), ...current]);
-      setNotice((data || []).length + ' berkas baru berhasil diimpor. Berkas lama tetap tidak berubah.');
+      const insertedProjects = [];
+      const batchSize = 40;
+      for (let offset = 0; offset < values.length; offset += batchSize) {
+        const batch = values.slice(offset, offset + batchSize);
+        const { data, error: insertError } = await supabase.from('produksi_kata_projects').insert(batch).select('*');
+        if (insertError) {
+          if (insertedProjects.length) setProjects(current => [...insertedProjects, ...current]);
+          const remainingRows = importRows.slice(offset);
+          setImportRows(remainingRows);
+          setError('Impor berhenti pada kelompok berikutnya: ' + insertError.message);
+          setNotice(insertedProjects.length + ' berkas berhasil disimpan. ' + remainingRows.length + ' berkas tersisa dan belum dicoba lagi.');
+          return;
+        }
+        insertedProjects.push(...(data || []));
+      }
+      setProjects(current => [...insertedProjects, ...current]);
+      setNotice(insertedProjects.length + ' dari ' + values.length + ' berkas berhasil diimpor. Berkas lama tetap tidak berubah.');
       setImportRows([]); setImportFileName('');
     } catch (e) { setError('Impor CSV gagal: ' + e.message); }
     finally { setImporting(false); }

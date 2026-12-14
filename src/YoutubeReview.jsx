@@ -157,6 +157,7 @@ export default function YoutubeReview({ session, supabase, connectYouTube, youtu
   const batchCandidates = projects.filter(project => !isActiveProject(project) && isMetadataReady(project) && assignments[project.id]);
   const toggleSelected = (id, checked) => setSelectedIds(current => checked ? [...new Set([...current, id])] : current.filter(value => value !== id));
   const selectVisibleReady = () => setSelectedIds(current => [...new Set([...current, ...visible.filter(project => !isActiveProject(project) && isMetadataReady(project) && assignments[project.id]).map(project => project.id)])]);
+  const selectTopFiveReady = () => setSelectedIds(visible.filter(project => !isActiveProject(project) && isMetadataReady(project) && assignments[project.id]).slice(0, 5).map(project => project.id));
   const uploadSelectedBatch = async () => {
     if (batchBusy || !selectedIds.length) return;
     const selected = projects.filter(project => selectedIds.includes(project.id) && !isActiveProject(project));
@@ -244,6 +245,7 @@ export default function YoutubeReview({ session, supabase, connectYouTube, youtu
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '10px' }}>
           <div><strong>Upload massal</strong><div className="render-hint">Pilih video yang sudah siap. Sistem mengunggah satu per satu dan tetap memakai jadwal per kategori.</div></div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+            <button type="button" className="button-secondary" onClick={selectTopFiveReady} disabled={batchBusy}>Pilih 5 paling atas</button>
             <button type="button" className="button-secondary" onClick={selectVisibleReady} disabled={batchBusy}>Pilih video siap pada daftar</button>
             <button type="button" className="button-secondary" onClick={() => setSelectedIds([])} disabled={batchBusy || !selectedIds.length}>Batalkan pilihan</button>
             <button type="button" className="button-primary" onClick={uploadSelectedBatch} disabled={batchBusy || !selectedIds.length}><Youtube size={14}/>{batchBusy ? 'Memproses ' + batchProgress.done + '/' + batchProgress.total : 'Setujui & Upload (' + selectedIds.length + ')'}</button>

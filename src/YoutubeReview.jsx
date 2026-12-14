@@ -93,9 +93,16 @@ export default function YoutubeReview({ session, supabase, connectYouTube, youtu
   };
   const openRelatedVideoSettings = (project) => {
     const upload = uploads.find(item => item.project_id === project.id && item.youtube_url);
-    const match = String(upload?.youtube_url || '').match(/(?:youtu\.be\/|youtube\.com\/(?:shorts\/|watch\?v=))([A-Za-z0-9_-]{11})/);
-    if (!match) { setNotice('Link video YouTube untuk Short ini belum tersedia.'); return; }
-    window.open('https://studio.youtube.com/video/' + match[1] + '/edit', '_blank', 'noopener,noreferrer');
+    let videoId = '';
+    try {
+      const url = new URL(upload?.youtube_url || '');
+      const parts = url.pathname.split('/').filter(Boolean);
+      if (url.hostname === 'youtu.be') videoId = parts[0] || '';
+      else if (parts[0] === 'shorts' || parts[0] === 'embed') videoId = parts[1] || '';
+      else videoId = url.searchParams.get('v') || '';
+    } catch {}
+    if (!videoId) { setNotice('Link video YouTube untuk Short ini belum tersedia.'); return; }
+    window.open('https://studio.youtube.com/video/' + videoId + '/edit', '_blank', 'noopener,noreferrer');
   };
   const updateField = (id, field, value) => setProjects(rows => rows.map(row => row.id === id ? { ...row, [field]: value } : row));
   const save = async (project) => {

@@ -157,3 +157,7 @@
 @media (max-width: 620px) {
   .pk-history-bulk-move button { width: 100%; }
 }
+
+/* Keep the bulk checklist actions on one aligned row. */
+.pk-create-all-row > .pk-project-actions { display:flex; align-items:center; justify-content:flex-end; gap:8px; flex-wrap:wrap; }
+@media (max-width: 640px) { .pk-create-all-row > .pk-project-actions { flex-direction:row; align-items:center; } .pk-create-all-row > .pk-project-actions button { width:auto; flex:1 1 auto; } }
